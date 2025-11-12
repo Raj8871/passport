@@ -687,16 +687,7 @@ export default function ProPassportStudioPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-3">
-                <Label htmlFor="bg-color" className="flex items-center"><Sparkles className="mr-2 h-4 w-4" />Background Color</Label>
-                <div className="flex items-center gap-2">
-                  <Button size="icon" variant={bgColor === '#ffffff' ? 'default' : 'outline'} onClick={() => setBgColor('#ffffff')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#ffffff'}} />
-                  <Button size="icon" variant={bgColor === '#e1f5fe' ? 'default' : 'outline'} onClick={() => setBgColor('#e1f5fe')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#e1f5fe'}} />
-                  <Button size="icon" variant={bgColor === '#d1d5db' ? 'default' : 'outline'} onClick={() => setBgColor('#d1d5db')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#d1d5db'}} />
-                  <input type="color" value={bgColor} onChange={e => setBgColor(e.target.value)} className="w-8 h-8 p-0 border-none rounded-full cursor-pointer" />
-                </div>
-              </div>
-
+              
               <Separator />
 
               <div className="space-y-3">
