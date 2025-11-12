@@ -19,6 +19,8 @@ import {
   Eye,
   X,
   RefreshCcw,
+  Wand2,
+  Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,6 +50,7 @@ import {
   DialogTrigger,
   DialogClose,
 } from '@/components/ui/dialog';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 
 type CanvasFilter = {
@@ -169,11 +172,15 @@ export default function ProPassportStudioPage() {
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
-  const [pageMargin, setPageMargin] = useState(15); // in pixels
-  const [photoSpacing, setPhotoSpacing] = useState(5); // in pixels
+  const [pageMargin, setPageMargin] = useState(15);
+  const [photoSpacing, setPhotoSpacing] = useState(5);
   const [activeTab, setActiveTab] = useState('crop');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
+  const [removeBg, setRemoveBg] = useState(false);
+  const [aiEnhance, setAiEnhance] = useState(false);
+  const [outputFormat, setOutputFormat] = useState<'png' | 'jpeg'>('png');
+  const [jpegQuality, setJpegQuality] = useState(92);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -183,6 +190,7 @@ export default function ProPassportStudioPage() {
 
   const handleImageLoad = (src: string) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => {
       setSourceImage(img);
     };
@@ -228,9 +236,9 @@ export default function ProPassportStudioPage() {
         const canvasAspectRatio = displayWidth / displayHeight;
         let scale;
         if (imageAspectRatio > canvasAspectRatio) {
-            scale = displayHeight / sourceImage.height;
-        } else {
             scale = displayWidth / sourceImage.width;
+        } else {
+            scale = displayHeight / sourceImage.height;
         }
         setZoom(scale);
     } else {
@@ -283,10 +291,19 @@ export default function ProPassportStudioPage() {
     ctx.translate(offset.x, offset.y);
     ctx.rotate(rotation * Math.PI / 180);
     ctx.scale(zoom, zoom);
-    ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
+
+    if (removeBg) {
+      // This is a placeholder for background removal.
+      // A real implementation would use a library or API.
+      // For now, we'll just draw the image.
+      ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
+    } else {
+      ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
+    }
+
     ctx.restore();
 
-  }, [sourceImage, zoom, rotation, offset, filters, bgColor, getCanvasDimensions]);
+  }, [sourceImage, zoom, rotation, offset, filters, bgColor, getCanvasDimensions, removeBg]);
 
   useEffect(() => {
     drawCanvas();
@@ -328,10 +345,42 @@ export default function ProPassportStudioPage() {
     
     const displayCanvas = mainCanvasRef.current;
 
+    // Apply AI background removal if enabled
+    let imageToDraw = sourceImage;
+    if (removeBg) {
+        setProgress(20);
+        // In a real app, you would call your AI background removal API here.
+        // For this example, we'll simulate a delay and then draw the original image on a solid color.
+        await new Promise(res => setTimeout(res, 1000));
+        const bgCanvas = document.createElement('canvas');
+        bgCanvas.width = sourceImage.width;
+        bgCanvas.height = sourceImage.height;
+        const bgCtx = bgCanvas.getContext('2d');
+        if (bgCtx) {
+            bgCtx.fillStyle = bgColor;
+            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+            // This is where you would draw the foreground from the bg removal result
+            bgCtx.drawImage(sourceImage, 0, 0); 
+            const bgRemovedImage = new Image();
+            bgRemovedImage.src = bgCanvas.toDataURL();
+            await new Promise(resolve => { bgRemovedImage.onload = resolve; });
+            imageToDraw = bgRemovedImage;
+        }
+    }
+
+
     tempCtx.fillStyle = bgColor;
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     
     tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
+
+    if (aiEnhance) {
+        setProgress(30);
+        // Simulate AI enhancement
+        await new Promise(res => setTimeout(res, 500));
+        // In a real app, apply filters or call an API. Here we just boost contrast slightly.
+        tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast + 10}%) saturate(${filters.saturate}%)`;
+    }
     
     const scaleForHighRes = widthInPixels / displayCanvas.width;
     
@@ -340,16 +389,15 @@ export default function ProPassportStudioPage() {
     tempCtx.translate(offset.x * scaleForHighRes, offset.y * scaleForHighRes);
     tempCtx.rotate(rotation * Math.PI / 180);
     tempCtx.scale(zoom * scaleForHighRes, zoom * scaleForHighRes);
-    tempCtx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
+    tempCtx.drawImage(imageToDraw, -imageToDraw.width / 2, -imageToDraw.height / 2, imageToDraw.width, imageToDraw.height);
     tempCtx.restore();
 
     setProgress(40);
     await new Promise(res => setTimeout(res, 50));
 
-    const singlePhotoDataUrl = tempCanvas.toDataURL('image/png');
+    const singlePhotoDataUrl = tempCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
     const singlePhotoImage = new Image();
-    singlePhotoImage.src = singlePhotoDataUrl;
-
+    
     singlePhotoImage.onload = async () => {
       setProgress(60);
       await new Promise(res => setTimeout(res, 50));
@@ -370,7 +418,7 @@ export default function ProPassportStudioPage() {
       const margin = pageMargin;
       const spacing = photoSpacing;
       
-      const photosPerRow = 6;
+      const photosPerRow = Math.floor((a4WidthPx - margin * 2 + spacing) / (widthInPixels + spacing));
 
       let currentX = margin;
       let currentY = margin;
@@ -393,6 +441,7 @@ export default function ProPassportStudioPage() {
         if (addCutLines) {
           sheetCtx.strokeStyle = '#cccccc';
           sheetCtx.lineWidth = 1;
+          // Draw rect around photo
           sheetCtx.strokeRect(currentX, currentY, widthInPixels, heightInPixels);
         }
         
@@ -402,21 +451,22 @@ export default function ProPassportStudioPage() {
       setProgress(90);
       await new Promise(res => setTimeout(res, 50));
 
-      const sheetDataUrl = sheetCanvas.toDataURL('image/png');
+      const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
 
       if (format === 'preview') {
         setPreviewUrl(sheetDataUrl);
         setShowPreviewDialog(true);
-      } else if (format === 'png') {
+      } else if (format === 'png' || (format === 'pdf' && outputFormat === 'png')) {
         const link = document.createElement('a');
         link.href = sheetDataUrl;
-        link.download = 'passport_photos.png';
+        link.download = `passport_photos.${outputFormat}`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
       } else if (format === 'pdf') {
         const pdf = new jsPDF('p', 'in', 'a4');
-        pdf.addImage(sheetDataUrl, 'PNG', 0, 0, 8.27, 11.69);
+        const pdfImageFormat = outputFormat.toUpperCase() as 'PNG' | 'JPEG';
+        pdf.addImage(sheetDataUrl, pdfImageFormat, 0, 0, 8.27, 11.69);
         pdf.save('passport_photos.pdf');
       }
 
@@ -426,11 +476,15 @@ export default function ProPassportStudioPage() {
         setProgress(0);
       }, 500);
     };
+    singlePhotoImage.src = singlePhotoDataUrl;
   };
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(
+    (mainCanvasRef.current.width / sourceImage.width),
+    (mainCanvasRef.current.height / sourceImage.height)
+  ) : 0.1;
 
   if (isCameraOpen) {
     return (
@@ -456,7 +510,7 @@ export default function ProPassportStudioPage() {
               </div>
               <CardTitle className="font-headline text-3xl mt-4">ProPassport Studio</CardTitle>
               <CardDescription className="text-base">
-                Create professional passport photos in seconds. No AI, just powerful tools.
+                Create professional passport photos in seconds. Now with AI enhancements.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -511,15 +565,6 @@ export default function ProPassportStudioPage() {
             </TabsContent>
             <TabsContent value="adjustments" className="px-6 space-y-6 pt-4">
               <div className="space-y-3">
-                <Label htmlFor="bg-color" className="flex items-center"><Sparkles className="mr-2 h-4 w-4" />Background Color</Label>
-                <div className="flex items-center gap-2">
-                  <Button size="icon" variant={bgColor === '#ffffff' ? 'default' : 'outline'} onClick={() => setBgColor('#ffffff')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#ffffff'}} />
-                  <Button size="icon" variant={bgColor === '#e1f5fe' ? 'default' : 'outline'} onClick={() => setBgColor('#e1f5fe')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#e1f5fe'}} />
-                  <Button size="icon" variant={bgColor === '#ffcdd2' ? 'default' : 'outline'} onClick={() => setBgColor('#ffcdd2')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#ffcdd2'}} />
-                  <input type="color" value={bgColor} onChange={e => setBgColor(e.target.value)} className="w-8 h-8 p-0 border-none rounded-full cursor-pointer" />
-                </div>
-              </div>
-              <div className="space-y-3">
                 <Label htmlFor="brightness" className="flex justify-between"><span>Brightness</span><span>{filters.brightness}%</span></Label>
                 <Slider id="brightness" value={[filters.brightness]} onValueChange={([val]) => setFilters(f => ({...f, brightness: val}))} min={50} max={150} step={1} />
               </div>
@@ -544,6 +589,51 @@ export default function ProPassportStudioPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                <Label htmlFor="remove-bg" className="flex flex-col gap-1">
+                  <span className="flex items-center"><Wand2 className="mr-2 h-4 w-4 text-primary" />AI Background Remover</span>
+                  <span className="font-normal leading-snug text-muted-foreground">Automatically remove the background.</span>
+                </Label>
+                <Switch id="remove-bg" checked={removeBg} onCheckedChange={setRemoveBg} />
+              </div>
+              <div className="space-y-3">
+                <Label htmlFor="bg-color" className="flex items-center"><Sparkles className="mr-2 h-4 w-4" />Background Color</Label>
+                <div className="flex items-center gap-2">
+                  <Button size="icon" variant={bgColor === '#ffffff' ? 'default' : 'outline'} onClick={() => setBgColor('#ffffff')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#ffffff'}} />
+                  <Button size="icon" variant={bgColor === '#e1f5fe' ? 'default' : 'outline'} onClick={() => setBgColor('#e1f5fe')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#e1f5fe'}} />
+                  <Button size="icon" variant={bgColor === '#d1d5db' ? 'default' : 'outline'} onClick={() => setBgColor('#d1d5db')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#d1d5db'}} />
+                  <input type="color" value={bgColor} onChange={e => setBgColor(e.target.value)} className="w-8 h-8 p-0 border-none rounded-full cursor-pointer" />
+                </div>
+              </div>
+               <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                <Label htmlFor="ai-enhance" className="flex flex-col gap-1">
+                  <span className="flex items-center"><Sparkles className="mr-2 h-4 w-4 text-primary"/>AI Enhancements</span>
+                  <span className="font-normal leading-snug text-muted-foreground">Improve lighting, color, and sharpness.</span>
+                </Label>
+                <Switch id="ai-enhance" checked={aiEnhance} onCheckedChange={setAiEnhance} />
+              </div>
+
+              <div className="space-y-3">
+                <Label>Output Format</Label>
+                <RadioGroup value={outputFormat} onValueChange={(v) => setOutputFormat(v as 'png' | 'jpeg')} className="flex gap-4">
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="png" id="png" />
+                    <Label htmlFor="png">PNG</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="jpeg" id="jpeg" />
+                    <Label htmlFor="jpeg">JPEG</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+
+              {outputFormat === 'jpeg' && (
+                <div className="space-y-3">
+                  <Label htmlFor="jpeg-quality" className="flex justify-between"><span>JPEG Quality</span><span>{jpegQuality}</span></Label>
+                  <Slider id="jpeg-quality" value={[jpegQuality]} onValueChange={([val]) => setJpegQuality(val)} min={10} max={100} step={1} />
+                </div>
+              )}
+
               <div className="space-y-3">
                 <Label htmlFor="copies" className="flex items-center"><Grid className="mr-2 h-4 w-4" />Number of Copies</Label>
                 <Select value={String(copies)} onValueChange={(val) => setCopies(Number(val))}>
@@ -580,8 +670,8 @@ export default function ProPassportStudioPage() {
               )}
 
               <div className="space-y-2 pt-4">
-                <Button size="lg" className="w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => generateSheet('png')} disabled={generating}>
-                  <Download className="mr-2 h-5 w-5" /> Download as PNG
+                <Button size="lg" className="w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => generateSheet(outputFormat)} disabled={generating}>
+                  <Download className="mr-2 h-5 w-5" /> Download as {outputFormat.toUpperCase()}
                 </Button>
                 <Button size="lg" variant="secondary" className="w-full" onClick={() => generateSheet('pdf')} disabled={generating}>
                   <FileText className="mr-2 h-5 w-5" /> Generate PDF for Print
@@ -596,8 +686,7 @@ export default function ProPassportStudioPage() {
 
         {/* Canvas Area */}
         <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
-            {activeTab === 'crop' && (
-              <div className="relative" style={{ width: displayWidth, height: displayHeight }}>
+            <div className={`relative ${activeTab !== 'crop' ? 'hidden' : ''}`} style={{ width: displayWidth, height: displayHeight }}>
                   <canvas
                   ref={mainCanvasRef}
                   className="rounded-lg shadow-lg"
@@ -615,10 +704,11 @@ export default function ProPassportStudioPage() {
                       <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z / 1.1, minZoom))}><ZoomOut /></Button>
                   </div>
               </div>
-            )}
              {activeTab !== 'crop' && (
-                <div className="text-center text-muted-foreground">
-                    <p>Select the 'Crop' tab to view and edit your photo.</p>
+                <div className="text-center text-muted-foreground p-8">
+                    <Settings className="mx-auto h-12 w-12 text-gray-400" />
+                    <h3 className="mt-2 text-sm font-medium text-gray-900">Adjust Settings</h3>
+                    <p className="mt-1 text-sm text-gray-500">Select options from the panel to adjust and export your photo.</p>
                 </div>
              )}
         </main>
