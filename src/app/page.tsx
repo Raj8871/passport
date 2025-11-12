@@ -102,7 +102,7 @@ export default function ProPassportStudioPage() {
         const { displayWidth, displayHeight } = getCanvasDimensions();
         const scaleX = displayWidth / sourceImage.width;
         const scaleY = displayHeight / sourceImage.height;
-        setZoom(Math.max(scaleX, scaleY));
+        setZoom(Math.min(scaleX, scaleY));
     } else {
         setZoom(1);
     }
@@ -238,8 +238,8 @@ export default function ProPassportStudioPage() {
 
       const margin = 0.5 * DPI;
       const spacing = 0.1 * DPI;
-      const availableWidth = a4WidthPx - 2 * margin;
-      const photosPerRow = Math.floor((availableWidth + spacing) / (widthInPixels + spacing));
+      const photosPerRow = 6;
+      
       let currentX = margin;
       let currentY = margin;
       
@@ -290,7 +290,7 @@ export default function ProPassportStudioPage() {
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
 
   if (!sourceImage) {
     return (
