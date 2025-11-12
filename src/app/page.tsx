@@ -986,9 +986,7 @@ export default function ProPassportStudioPage() {
                             <CardTitle>Adjust Settings</CardTitle>
                         </CardHeader>
                         <CardContent>
-                          <p className="text-muted-foreground">
-                            Use the panels on the left to make adjustments. The crop view is disabled, but your changes will be applied.
-                          </p>
+                          
                         </CardContent>
                     </Card>
                 </div>
