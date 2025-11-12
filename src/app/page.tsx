@@ -85,7 +85,6 @@ export default function ProPassportStudioPage() {
         const img = new Image();
         img.onload = () => {
           setSourceImage(img);
-          resetAdjustments();
         };
         img.src = e.target?.result as string;
       };
@@ -94,10 +93,19 @@ export default function ProPassportStudioPage() {
   };
 
   const resetAdjustments = () => {
-    setZoom(1);
     setRotation(0);
     setOffset({ x: 0, y: 0 });
     setFilters({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0 });
+    // Reset zoom based on the new image and canvas size
+    const canvas = mainCanvasRef.current;
+    if (canvas && sourceImage) {
+        const { displayWidth, displayHeight } = getCanvasDimensions();
+        const scaleX = displayWidth / sourceImage.width;
+        const scaleY = displayHeight / sourceImage.height;
+        setZoom(Math.min(scaleX, scaleY));
+    } else {
+        setZoom(1);
+    }
   };
   
   const getCanvasDimensions = useCallback(() => {
@@ -116,6 +124,12 @@ export default function ProPassportStudioPage() {
     
     return { displayWidth, displayHeight, widthInPixels, heightInPixels };
   }, [activeStandard]);
+
+  useEffect(() => {
+    if (sourceImage && mainCanvasRef.current) {
+        resetAdjustments();
+    }
+  }, [sourceImage]);
 
   const drawCanvas = useCallback(() => {
     const canvas = mainCanvasRef.current;
@@ -187,10 +201,18 @@ export default function ProPassportStudioPage() {
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
     tempCtx.save();
-    const scaleFactor = widthInPixels / mainCanvasRef.current.width;
+    
+    // We need to calculate the total scale to apply to the temp canvas.
+    // This includes the user's zoom and the ratio between the display canvas and the high-res temp canvas.
+    const displayCanvas = mainCanvasRef.current;
+    const baseScale = Math.min(displayCanvas.width / sourceImage.width, displayCanvas.height / sourceImage.height);
+    const finalScale = (zoom / baseScale) * (widthInPixels / displayCanvas.width);
+
     tempCtx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
-    tempCtx.translate(offset.x * scaleFactor, offset.y * scaleFactor);
-    tempCtx.scale(zoom * scaleFactor, zoom * scaleFactor);
+    // Also scale the offset
+    const offsetScale = widthInPixels / displayCanvas.width;
+    tempCtx.translate(offset.x * offsetScale, offset.y * offsetScale);
+    tempCtx.scale(finalScale, finalScale);
     tempCtx.rotate(rotation * Math.PI / 180);
     tempCtx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
     tempCtx.restore();
@@ -271,6 +293,8 @@ export default function ProPassportStudioPage() {
   };
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
+  
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
 
   if (!sourceImage) {
     return (
@@ -323,7 +347,7 @@ export default function ProPassportStudioPage() {
             <TabsContent value="crop" className="px-6 space-y-6 pt-4">
               <div className="space-y-3">
                 <Label htmlFor="zoom" className="flex items-center"><ZoomIn className="mr-2 h-4 w-4" />Zoom</Label>
-                <Slider id="zoom" value={[zoom]} onValueChange={([val]) => setZoom(val)} min={0.5} max={3} step={0.01} />
+                <Slider id="zoom" value={[zoom]} onValueChange={([val]) => setZoom(val)} min={minZoom} max={minZoom * 5} step={0.01} />
               </div>
               <div className="space-y-3">
                 <Label className="flex items-center"><RotateCw className="mr-2 h-4 w-4" />Rotate</Label>
@@ -423,8 +447,8 @@ export default function ProPassportStudioPage() {
               {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
             </div>
              <div className="absolute top-2 right-2 flex flex-col gap-2">
-                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z + 0.1, 3))}><ZoomIn /></Button>
-                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z - 0.1, 0.5))}><ZoomOut /></Button>
+                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z + 0.1, minZoom * 5))}><ZoomIn /></Button>
+                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z - 0.1, minZoom))}><ZoomOut /></Button>
              </div>
           </div>
         </main>
@@ -432,5 +456,3 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
-
-    
