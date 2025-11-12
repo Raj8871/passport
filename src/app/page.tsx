@@ -42,6 +42,7 @@ import jsPDF from 'jspdf';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
 
 type CanvasFilter = {
   brightness: number;
@@ -162,6 +163,8 @@ export default function ProPassportStudioPage() {
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [pageMargin, setPageMargin] = useState(15); // in pixels
+  const [photoSpacing, setPhotoSpacing] = useState(5); // in pixels
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -214,7 +217,7 @@ export default function ProPassportStudioPage() {
         const { displayWidth, displayHeight } = getCanvasDimensions();
         const scaleX = displayWidth / sourceImage.width;
         const scaleY = displayHeight / sourceImage.height;
-        setZoom(Math.max(scaleX, scaleY));
+        setZoom(Math.min(scaleX, scaleY));
     } else {
         setZoom(1);
     }
@@ -238,11 +241,11 @@ export default function ProPassportStudioPage() {
   }, [activeStandard]);
 
   useEffect(() => {
-    if (sourceImage && mainCanvasRef.current) {
-        resetAdjustments();
+    if (sourceImage) {
+      resetAdjustments();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceImage]);
+  }, [sourceImage, activeStandard]);
 
   const drawCanvas = useCallback(() => {
     const canvas = mainCanvasRef.current;
@@ -349,9 +352,9 @@ export default function ProPassportStudioPage() {
       sheetCtx.fillStyle = '#ffffff';
       sheetCtx.fillRect(0, 0, a4WidthPx, a4HeightPx);
 
-      const margin = 0.5 * DPI;
-      const spacing = 0.1 * DPI;
-      const photosPerRow = Math.floor((a4WidthPx - 2 * margin + spacing) / (widthInPixels + spacing));
+      const margin = pageMargin;
+      const spacing = photoSpacing;
+      const photosPerRow = 6;
       
       let currentX = margin;
       let currentY = margin;
@@ -360,6 +363,11 @@ export default function ProPassportStudioPage() {
         if (i > 0 && i % photosPerRow === 0) {
           currentX = margin;
           currentY += heightInPixels + spacing;
+        }
+        
+        if (currentX + widthInPixels > a4WidthPx - margin) {
+            currentX = margin;
+            currentY += heightInPixels + spacing;
         }
 
         if (currentY + heightInPixels > a4HeightPx - margin) break;
@@ -403,7 +411,7 @@ export default function ProPassportStudioPage() {
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
 
   if (isCameraOpen) {
     return (
@@ -528,6 +536,15 @@ export default function ProPassportStudioPage() {
                   </SelectContent>
                 </Select>
               </div>
+                <div className="space-y-3">
+                    <Label htmlFor="page-margin" className="flex justify-between"><span>Page Margin (px)</span><span>{pageMargin}</span></Label>
+                    <Slider id="page-margin" value={[pageMargin]} onValueChange={([val]) => setPageMargin(val)} min={0} max={100} step={1} />
+                </div>
+                <div className="space-y-3">
+                    <Label htmlFor="photo-spacing" className="flex justify-between"><span>Photo Spacing (px)</span><span>{photoSpacing}</span></Label>
+                    <Slider id="photo-spacing" value={[photoSpacing]} onValueChange={([val]) => setPhotoSpacing(val)} min={0} max={50} step={1} />
+                </div>
+
               <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
                 <Label htmlFor="cut-lines" className="flex flex-col gap-1">
                   <span>Add Cut Lines</span>
