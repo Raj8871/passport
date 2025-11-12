@@ -21,6 +21,7 @@ import {
   RefreshCcw,
   Wand2,
   Trash2,
+  Maximize,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -181,6 +182,7 @@ export default function ProPassportStudioPage() {
   const [aiEnhance, setAiEnhance] = useState(false);
   const [outputFormat, setOutputFormat] = useState<'png' | 'jpeg'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
+  const [fillEmptySpace, setFillEmptySpace] = useState(true);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -422,6 +424,7 @@ export default function ProPassportStudioPage() {
 
       let currentX = margin;
       let currentY = margin;
+      let maxUsedY = 0;
       
       for (let i = 0; i < copies; i++) {
         if (i > 0 && i % photosPerRow === 0) {
@@ -445,7 +448,45 @@ export default function ProPassportStudioPage() {
           sheetCtx.strokeRect(currentX, currentY, widthInPixels, heightInPixels);
         }
         
+        maxUsedY = Math.max(maxUsedY, currentY + heightInPixels);
         currentX += widthInPixels + spacing;
+      }
+
+      // --- Fill empty space logic ---
+      if (fillEmptySpace) {
+        const fillerSizePx = 1 * DPI; // 1x1 inch
+        
+        const drawFillerPhotos = (startX: number, startY: number, endX: number, endY: number) => {
+          let fillerX = startX;
+          let fillerY = startY;
+
+          while (fillerY + fillerSizePx <= endY) {
+            while (fillerX + fillerSizePx <= endX) {
+              sheetCtx.drawImage(singlePhotoImage, 0, 0, singlePhotoImage.width, singlePhotoImage.height, fillerX, fillerY, fillerSizePx, fillerSizePx);
+              if (addCutLines) {
+                sheetCtx.strokeRect(fillerX, fillerY, fillerSizePx, fillerSizePx);
+              }
+              fillerX += fillerSizePx + spacing;
+            }
+            fillerX = startX;
+            fillerY += fillerSizePx + spacing;
+          }
+        };
+
+        // Fill space to the right of the last row
+        if (currentX < a4WidthPx - margin) {
+            const startFillX = currentX;
+            const startFillY = currentY;
+            const endFillX = a4WidthPx - margin;
+            const endFillY = currentY + heightInPixels;
+            drawFillerPhotos(startFillX, startFillY, endFillX, endFillY);
+        }
+
+        // Fill space below all main photos
+        const startFillY_bottom = maxUsedY + spacing;
+        if (startFillY_bottom < a4HeightPx - margin) {
+            drawFillerPhotos(margin, startFillY_bottom, a4WidthPx - margin, a4HeightPx - margin);
+        }
       }
 
       setProgress(90);
@@ -660,6 +701,14 @@ export default function ProPassportStudioPage() {
                   <span className="font-normal leading-snug text-muted-foreground">Add thin lines for easy cutting.</span>
                 </Label>
                 <Switch id="cut-lines" checked={addCutLines} onCheckedChange={setAddCutLines} />
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                <Label htmlFor="fill-space" className="flex flex-col gap-1">
+                  <span className="flex items-center"><Maximize className="mr-2 h-4 w-4 text-primary"/>Optimize Paper Usage</span>
+                  <span className="font-normal leading-snug text-muted-foreground">Fill empty space with 1x1 inch photos.</span>
+                </Label>
+                <Switch id="fill-space" checked={fillEmptySpace} onCheckedChange={setFillEmptySpace} />
               </div>
               
               {generating && (
