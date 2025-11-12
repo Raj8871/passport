@@ -981,13 +981,15 @@ export default function ProPassportStudioPage() {
               </div>
              {activeTab !== 'crop' && (
                 <div className="w-full h-full flex items-center justify-center">
-                    <Card className="w-full max-w-sm">
+                    <Card className="w-full max-w-sm text-center">
                         <CardHeader>
                             <CardTitle>Adjust Settings</CardTitle>
-                            <CardDescription>
-                                Use the panels on the left to make adjustments. The preview will update here. For crop adjustments, please go back to the 'Crop' tab.
-                            </CardDescription>
                         </CardHeader>
+                        <CardContent>
+                          <p className="text-muted-foreground">
+                            Use the panels on the left to make adjustments. The crop view is disabled, but your changes will be applied.
+                          </p>
+                        </CardContent>
                     </Card>
                 </div>
              )}
