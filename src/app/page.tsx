@@ -25,6 +25,7 @@ import {
   Maximize,
   Type,
   Paintbrush,
+  Timer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,6 +59,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import type { SavedPhoto, SavedPhotoSettings } from '@/lib/types';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 
 type CanvasFilter = {
@@ -84,6 +86,8 @@ function CameraView({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [timer, setTimer] = useState(0);
+  const [countdown, setCountdown] = useState(0);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -116,6 +120,23 @@ function CameraView({
       stream?.getTracks().forEach(track => track.stop());
     };
   }, [toast]);
+  
+  useEffect(() => {
+    if (countdown > 0) {
+      const interval = setInterval(() => {
+        setCountdown(c => c - 1);
+      }, 1000);
+      return () => clearInterval(interval);
+    } else if (countdown === 0 && timer > 0) {
+      handleCapture();
+      setTimer(0);
+    }
+  }, [countdown, timer]);
+
+  const startTimer = (seconds: number) => {
+    setTimer(seconds);
+    setCountdown(seconds);
+  }
 
   const handleCapture = () => {
     if (videoRef.current) {
@@ -143,6 +164,11 @@ function CameraView({
         <CardContent className="flex flex-col items-center gap-4">
           <div className="w-full aspect-video bg-muted rounded-md overflow-hidden relative">
             <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+             {countdown > 0 && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/50">
+                    <span className="text-white text-9xl font-bold">{countdown}</span>
+                </div>
+             )}
             {hasCameraPermission === false && (
               <div className="absolute inset-0 flex items-center justify-center">
                 <Alert variant="destructive" className="w-auto">
@@ -160,9 +186,17 @@ function CameraView({
                  </div>
              )}
           </div>
-          <Button size="lg" onClick={handleCapture} disabled={!hasCameraPermission}>
-            <Camera className="mr-2" /> Capture Photo
-          </Button>
+          <div className="flex gap-2">
+            <Button size="lg" onClick={handleCapture} disabled={!hasCameraPermission || countdown > 0}>
+                <Camera className="mr-2" /> Capture Now
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => startTimer(3)} disabled={!hasCameraPermission || countdown > 0}>
+                <Timer className="mr-2" /> 3s
+            </Button>
+             <Button size="lg" variant="outline" onClick={() => startTimer(5)} disabled={!hasCameraPermission || countdown > 0}>
+                <Timer className="mr-2" /> 5s
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -716,7 +750,16 @@ export default function ProPassportStudioPage() {
         <div className="bg-card border-r overflow-y-auto">
           <div className="flex items-center justify-between p-2 border-b">
               <Button variant="outline" size="sm" onClick={() => { setSourceImage(null); setOriginalImageSrc(null); }}><FileImage className="mr-2"/>New Photo</Button>
-              <Button variant="ghost" size="icon" onClick={resetAdjustments}><RefreshCcw className="h-4 w-4"/></Button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" onClick={resetAdjustments}><RefreshCcw className="h-4 w-4"/></Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Reset all crop & adjustment settings</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
           </div>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="w-full grid grid-cols-3">
@@ -732,8 +775,24 @@ export default function ProPassportStudioPage() {
               <div className="space-y-3">
                 <Label className="flex items-center"><RotateCw className="mr-2 h-4 w-4" />Rotate</Label>
                 <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" onClick={() => setRotation(r => r - 90)}><RotateCcw className="mr-2 h-4 w-4" />-90°</Button>
-                  <Button variant="outline" onClick={() => setRotation(r => r + 90)}><RotateCw className="mr-2 h-4 w-4" />+90°</Button>
+                  <TooltipProvider>
+                     <Tooltip>
+                        <TooltipTrigger asChild>
+                           <Button variant="outline" onClick={() => setRotation(r => r - 90)}><RotateCcw className="mr-2 h-4 w-4" />-90°</Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                           <p>Rotate Left</p>
+                        </TooltipContent>
+                     </Tooltip>
+                     <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button variant="outline" onClick={() => setRotation(r => r + 90)}><RotateCw className="mr-2 h-4 w-4" />+90°</Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                           <p>Rotate Right</p>
+                        </TooltipContent>
+                     </Tooltip>
+                  </TooltipProvider>
                 </div>
               </div>
             </TabsContent>
@@ -960,7 +1019,7 @@ export default function ProPassportStudioPage() {
         </div>
 
         {/* Canvas Area */}
-        <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
+        <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-gray-900 overflow-auto">
             <div className={`relative ${activeTab !== 'crop' ? 'hidden' : ''}`} style={{ width: displayWidth, height: displayHeight }}>
                   <canvas
                   ref={mainCanvasRef}
@@ -975,12 +1034,37 @@ export default function ProPassportStudioPage() {
                   {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
                   </div>
                   <div className="absolute top-2 right-2 flex flex-col gap-2">
-                      <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z * 1.1, minZoom * 5))}><ZoomIn /></Button>
-                      <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z / 1.1, minZoom))}><ZoomOut /></Button>
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                           <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z * 1.1, minZoom * 5))}><ZoomIn /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Zoom In</p>
+                        </TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z / 1.1, minZoom))}><ZoomOut /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>Zoom Out</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   </div>
               </div>
              {activeTab !== 'crop' && (
                 <div className="w-full h-full flex items-center justify-center">
+                   <Card className="max-w-md text-center">
+                    <CardHeader>
+                      <div className="mx-auto bg-primary text-primary-foreground rounded-full p-3 w-fit mb-4">
+                          <Settings className="w-8 h-8" />
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                    </CardContent>
+                   </Card>
                 </div>
              )}
         </main>
