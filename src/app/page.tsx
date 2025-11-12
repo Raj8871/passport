@@ -189,7 +189,6 @@ export default function ProPassportStudioPage() {
   const [activeTab, setActiveTab] = useState('crop');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
-  const [removeBg, setRemoveBg] = useState(false);
   const [aiEnhance, setAiEnhance] = useState(false);
   const [outputFormat, setOutputFormat] = useState<'png' | 'jpeg'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
@@ -316,18 +315,11 @@ export default function ProPassportStudioPage() {
     ctx.rotate(rotation * Math.PI / 180);
     ctx.scale(zoom, zoom);
 
-    if (removeBg) {
-      // This is a placeholder for background removal.
-      // A real implementation would use a library or API.
-      // For now, we'll just draw the image.
-      ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
-    } else {
-      ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
-    }
-
+    ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
+    
     ctx.restore();
 
-  }, [sourceImage, zoom, rotation, offset, filters, bgColor, getCanvasDimensions, removeBg]);
+  }, [sourceImage, zoom, rotation, offset, filters, bgColor, getCanvasDimensions]);
 
   useEffect(() => {
     drawCanvas();
@@ -368,31 +360,8 @@ export default function ProPassportStudioPage() {
     }
     
     const displayCanvas = mainCanvasRef.current;
-
-    // Apply AI background removal if enabled
-    let imageToDraw = sourceImage;
-    if (removeBg) {
-        setProgress(20);
-        // In a real app, you would call your AI background removal API here.
-        // For this example, we'll simulate a delay and then draw the original image on a solid color.
-        await new Promise(res => setTimeout(res, 1000));
-        const bgCanvas = document.createElement('canvas');
-        bgCanvas.width = sourceImage.width;
-        bgCanvas.height = sourceImage.height;
-        const bgCtx = bgCanvas.getContext('2d');
-        if (bgCtx) {
-            bgCtx.fillStyle = bgColor;
-            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
-            // This is where you would draw the foreground from the bg removal result
-            bgCtx.drawImage(sourceImage, 0, 0); 
-            const bgRemovedImage = new Image();
-            bgRemovedImage.src = bgCanvas.toDataURL();
-            await new Promise(resolve => { bgRemovedImage.onload = resolve; });
-            imageToDraw = bgRemovedImage;
-        }
-    }
-
-
+    const imageToDraw = sourceImage;
+    
     tempCtx.fillStyle = bgColor;
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     
@@ -727,13 +696,6 @@ export default function ProPassportStudioPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                <Label htmlFor="remove-bg" className="flex flex-col gap-1">
-                  <span className="flex items-center"><Wand2 className="mr-2 h-4 w-4 text-primary" />AI Background Remover</span>
-                  <span className="font-normal leading-snug text-muted-foreground">Automatically remove the background.</span>
-                </Label>
-                <Switch id="remove-bg" checked={removeBg} onCheckedChange={setRemoveBg} />
-              </div>
               <div className="space-y-3">
                 <Label htmlFor="bg-color" className="flex items-center"><Sparkles className="mr-2 h-4 w-4" />Background Color</Label>
                 <div className="flex items-center gap-2">
@@ -989,5 +951,3 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
-
-    
