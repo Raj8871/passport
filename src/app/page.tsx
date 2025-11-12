@@ -981,14 +981,6 @@ export default function ProPassportStudioPage() {
               </div>
              {activeTab !== 'crop' && (
                 <div className="w-full h-full flex items-center justify-center">
-                    <Card className="w-full max-w-sm text-center">
-                        <CardHeader>
-                            <CardTitle>Adjust Settings</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          
-                        </CardContent>
-                    </Card>
                 </div>
              )}
         </main>
