@@ -23,6 +23,8 @@ import {
   Wand2,
   Trash2,
   Maximize,
+  Type,
+  Paintbrush,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,6 +55,8 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 
 
 type CanvasFilter = {
@@ -60,6 +64,8 @@ type CanvasFilter = {
   contrast: number;
   saturate: number;
   sharpness: number; // Not a direct CSS filter, will need custom logic if possible
+  grayscale: number;
+  sepia: number;
 };
 
 type FillerPhotoPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -170,7 +176,7 @@ export default function ProPassportStudioPage() {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const [filters, setFilters] = useState<CanvasFilter>({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0 });
+  const [filters, setFilters] = useState<CanvasFilter>({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0, grayscale: 0, sepia: 0 });
   const [bgColor, setBgColor] = useState('#ffffff');
   const [activeStandard, setActiveStandard] = useState<PassportSize>(PASSPORT_SIZES[0]);
   const [copies, setCopies] = useState<number>(8);
@@ -191,6 +197,14 @@ export default function ProPassportStudioPage() {
   const [fillerPhotoCount, setFillerPhotoCount] = useState(4);
   const [fillerPhotoPlacement, setFillerPhotoPlacement] = useState<FillerPhotoPlacement>('bottom-right');
   const [fillerPhotoArrangement, setFillerPhotoArrangement] = useState<FillerPhotoArrangement>('row');
+  const [addPhotoBorder, setAddPhotoBorder] = useState(false);
+  const [photoBorderWidth, setPhotoBorderWidth] = useState(2);
+  const [photoBorderColor, setPhotoBorderColor] = useState('#000000');
+  const [pageBgColor, setPageBgColor] = useState('#ffffff');
+  const [addWatermark, setAddWatermark] = useState(false);
+  const [watermarkText, setWatermarkText] = useState('ProPassport Studio');
+  const [watermarkOpacity, setWatermarkOpacity] = useState(20);
+  const [watermarkSize, setWatermarkSize] = useState(48);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -238,7 +252,7 @@ export default function ProPassportStudioPage() {
   const resetAdjustments = () => {
     setRotation(0);
     setOffset({ x: 0, y: 0 });
-    setFilters({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0 });
+    setFilters({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0, grayscale: 0, sepia: 0 });
     const canvas = mainCanvasRef.current;
     if (canvas && sourceImage) {
         const { displayWidth, displayHeight } = getCanvasDimensions();
@@ -294,7 +308,7 @@ export default function ProPassportStudioPage() {
     ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     
-    ctx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
+    ctx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%) grayscale(${filters.grayscale}%) sepia(${filters.sepia}%)`;
     
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
@@ -382,14 +396,14 @@ export default function ProPassportStudioPage() {
     tempCtx.fillStyle = bgColor;
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     
-    tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
+    tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%) grayscale(${filters.grayscale}%) sepia(${filters.sepia}%)`;
 
     if (aiEnhance) {
         setProgress(30);
         // Simulate AI enhancement
         await new Promise(res => setTimeout(res, 500));
         // In a real app, apply filters or call an API. Here we just boost contrast slightly.
-        tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast + 10}%) saturate(${filters.saturate}%)`;
+        tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast + 10}%) saturate(${filters.saturate}%) grayscale(${filters.grayscale}%) sepia(${filters.sepia}%)`;
     }
     
     const scaleForHighRes = widthInPixels / displayCanvas.width;
@@ -401,6 +415,12 @@ export default function ProPassportStudioPage() {
     tempCtx.scale(zoom * scaleForHighRes, zoom * scaleForHighRes);
     tempCtx.drawImage(imageToDraw, -imageToDraw.width / 2, -imageToDraw.height / 2, imageToDraw.width, imageToDraw.height);
     tempCtx.restore();
+
+    if (addPhotoBorder) {
+        tempCtx.strokeStyle = photoBorderColor;
+        tempCtx.lineWidth = photoBorderWidth;
+        tempCtx.strokeRect(0, 0, tempCanvas.width, tempCanvas.height);
+    }
 
     setProgress(40);
     await new Promise(res => setTimeout(res, 50));
@@ -422,7 +442,7 @@ export default function ProPassportStudioPage() {
         setGenerating(false);
         return;
       }
-      sheetCtx.fillStyle = '#ffffff';
+      sheetCtx.fillStyle = pageBgColor;
       sheetCtx.fillRect(0, 0, a4WidthPx, a4HeightPx);
 
       const margin = pageMargin;
@@ -458,7 +478,14 @@ export default function ProPassportStudioPage() {
         if (addCutLines) {
           sheetCtx.strokeStyle = '#cccccc';
           sheetCtx.lineWidth = 1;
-          sheetCtx.strokeRect(currentX, currentY, widthInPixels, heightInPixels);
+          // Draw lines around the photo
+          sheetCtx.beginPath();
+          sheetCtx.moveTo(currentX, currentY);
+          sheetCtx.lineTo(currentX + widthInPixels, currentY);
+          sheetCtx.lineTo(currentX + widthInPixels, currentY + heightInPixels);
+          sheetCtx.lineTo(currentX, currentY + heightInPixels);
+          sheetCtx.lineTo(currentX, currentY);
+          sheetCtx.stroke();
         }
         
         currentX += widthInPixels + spacing;
@@ -513,12 +540,35 @@ export default function ProPassportStudioPage() {
         for (const pos of photosToPlace) {
              if (placedFillers < fillerPhotoCount) {
                 sheetCtx.drawImage(singlePhotoImage, 0, 0, singlePhotoImage.width, singlePhotoImage.height, pos.x, pos.y, fillerSizePx, fillerSizePx);
-                if (addCutLines) {
-                    sheetCtx.strokeRect(pos.x, pos.y, fillerSizePx, fillerSizePx);
+                 if (addCutLines) {
+                    sheetCtx.beginPath();
+                    sheetCtx.moveTo(pos.x, pos.y);
+                    sheetCtx.lineTo(pos.x + fillerSizePx, pos.y);
+                    sheetCtx.lineTo(pos.x + fillerSizePx, pos.y + fillerSizePx);
+                    sheetCtx.lineTo(pos.x, pos.y + fillerSizePx);
+                    sheetCtx.lineTo(pos.x, pos.y);
+                    sheetCtx.stroke();
                 }
                 placedFillers++;
              }
         }
+      }
+
+      if (addWatermark && watermarkText) {
+          sheetCtx.save();
+          sheetCtx.font = `${watermarkSize}px "PT Sans"`;
+          sheetCtx.fillStyle = `rgba(0, 0, 0, ${watermarkOpacity / 100})`;
+          sheetCtx.textAlign = 'center';
+          sheetCtx.textBaseline = 'middle';
+          sheetCtx.translate(a4WidthPx / 2, a4HeightPx / 2);
+          sheetCtx.rotate(-Math.PI / 4);
+          // Add multiple watermarks across the page
+          for (let x = -a4WidthPx; x < a4WidthPx; x += watermarkSize * 4) {
+              for (let y = -a4HeightPx; y < a4HeightPx; y += watermarkSize * 4) {
+                  sheetCtx.fillText(watermarkText, x, y);
+              }
+          }
+          sheetCtx.restore();
       }
 
       setProgress(90);
@@ -649,8 +699,23 @@ export default function ProPassportStudioPage() {
                 <Label htmlFor="saturation" className="flex justify-between"><span>Saturation</span><span>{filters.saturate}%</span></Label>
                 <Slider id="saturation" value={[filters.saturate]} onValueChange={([val]) => setFilters(f => ({...f, saturate: val}))} min={0} max={200} step={1} />
               </div>
+               <Separator className="my-4"/>
+              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                <Label htmlFor="grayscale" className="flex flex-col gap-1">
+                  <span className="flex items-center">Grayscale</span>
+                  <span className="font-normal leading-snug text-muted-foreground">Convert photo to black and white.</span>
+                </Label>
+                <Switch id="grayscale" checked={filters.grayscale > 0} onCheckedChange={(checked) => setFilters(f => ({...f, grayscale: checked ? 100: 0}))} />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
+                <Label htmlFor="sepia" className="flex flex-col gap-1">
+                  <span className="flex items-center">Sepia</span>
+                  <span className="font-normal leading-snug text-muted-foreground">Apply a vintage sepia effect.</span>
+                </Label>
+                <Switch id="sepia" checked={filters.sepia > 0} onCheckedChange={(checked) => setFilters(f => ({...f, sepia: checked ? 100 : 0}))} />
+              </div>
             </TabsContent>
-            <TabsContent value="export" className="px-6 space-y-6 pt-4">
+            <TabsContent value="export" className="px-6 space-y-6 pt-4 pb-8">
               <div className="space-y-3">
                 <Label htmlFor="size-template">Size Template</Label>
                 <Select value={activeStandard.name} onValueChange={(val) => setActiveStandard(PASSPORT_SIZES.find(s => s.name === val) || PASSPORT_SIZES[0])}>
@@ -685,6 +750,8 @@ export default function ProPassportStudioPage() {
                 </Label>
                 <Switch id="ai-enhance" checked={aiEnhance} onCheckedChange={setAiEnhance} />
               </div>
+
+              <Separator />
 
               <div className="space-y-3">
                 <Label>Output Format</Label>
@@ -788,8 +855,63 @@ export default function ProPassportStudioPage() {
                 )}
               </div>
               
+              <Separator />
+
+              <div className="rounded-lg border p-3 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="add-photo-border" className="flex flex-col gap-1">
+                      <span className="flex items-center"><Paintbrush className="mr-2 h-4 w-4 text-primary"/>Add Photo Border</span>
+                      <span className="font-normal leading-snug text-muted-foreground">Add a border to each photo.</span>
+                    </Label>
+                    <Switch id="add-photo-border" checked={addPhotoBorder} onCheckedChange={setAddPhotoBorder} />
+                  </div>
+                  {addPhotoBorder && (
+                    <div className='space-y-3 animation-in fade-in'>
+                        <div className="space-y-3">
+                            <Label htmlFor="border-width" className="flex justify-between"><span>Border Width (px)</span><span>{photoBorderWidth}</span></Label>
+                            <Slider id="border-width" value={[photoBorderWidth]} onValueChange={([val]) => setPhotoBorderWidth(val)} min={1} max={20} step={1} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="border-color">Border Color</Label>
+                          <Input id="border-color" type="color" value={photoBorderColor} onChange={e => setPhotoBorderColor(e.target.value)} className="w-full h-10 p-1" />
+                        </div>
+                    </div>
+                  )}
+              </div>
+
+               <div className="rounded-lg border p-3 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="add-watermark" className="flex flex-col gap-1">
+                      <span className="flex items-center"><Type className="mr-2 h-4 w-4 text-primary"/>Add Watermark</span>
+                      <span className="font-normal leading-snug text-muted-foreground">Add text overlay on the sheet.</span>
+                    </Label>
+                    <Switch id="add-watermark" checked={addWatermark} onCheckedChange={setAddWatermark} />
+                  </div>
+                  {addWatermark && (
+                    <div className='space-y-3 animation-in fade-in'>
+                        <div className="space-y-2">
+                           <Label htmlFor="watermark-text">Watermark Text</Label>
+                           <Input id="watermark-text" value={watermarkText} onChange={(e) => setWatermarkText(e.target.value)} />
+                        </div>
+                        <div className="space-y-3">
+                            <Label htmlFor="watermark-opacity" className="flex justify-between"><span>Opacity</span><span>{watermarkOpacity}%</span></Label>
+                            <Slider id="watermark-opacity" value={[watermarkOpacity]} onValueChange={([val]) => setWatermarkOpacity(val)} min={5} max={100} step={1} />
+                        </div>
+                        <div className="space-y-3">
+                            <Label htmlFor="watermark-size" className="flex justify-between"><span>Font Size</span><span>{watermarkSize}px</span></Label>
+                            <Slider id="watermark-size" value={[watermarkSize]} onValueChange={([val]) => setWatermarkSize(val)} min={12} max={128} step={1} />
+                        </div>
+                    </div>
+                  )}
+              </div>
+                <div className="space-y-3 rounded-lg border p-3 shadow-sm">
+                    <Label htmlFor="page-bg-color" className="flex items-center">Page Background Color</Label>
+                    <Input id="page-bg-color" type="color" value={pageBgColor} onChange={e => setPageBgColor(e.target.value)} className="w-full h-10 p-1" />
+                </div>
+
+
               {generating && (
-                <div className="space-y-2">
+                <div className="space-y-2 pt-4">
                   <Label className="text-primary">Generating your sheet...</Label>
                   <Progress value={progress} className="w-full" />
                 </div>
@@ -867,3 +989,5 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
+
+    
