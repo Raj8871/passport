@@ -189,7 +189,6 @@ export default function ProPassportStudioPage() {
   const [activeTab, setActiveTab] = useState('crop');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
-  const [aiEnhance, setAiEnhance] = useState(false);
   const [outputFormat, setOutputFormat] = useState<'png' | 'jpeg'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
   const [addFillerPhotos, setAddFillerPhotos] = useState(true);
@@ -366,14 +365,6 @@ export default function ProPassportStudioPage() {
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     
     tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%) grayscale(${filters.grayscale}%) sepia(${filters.sepia}%)`;
-
-    if (aiEnhance) {
-        setProgress(30);
-        // Simulate AI enhancement
-        await new Promise(res => setTimeout(res, 500));
-        // In a real app, apply filters or call an API. Here we just boost contrast slightly.
-        tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast + 10}%) saturate(${filters.saturate}%) grayscale(${filters.grayscale}%) sepia(${filters.sepia}%)`;
-    }
     
     const scaleForHighRes = widthInPixels / displayCanvas.width;
     
@@ -704,13 +695,6 @@ export default function ProPassportStudioPage() {
                   <Button size="icon" variant={bgColor === '#d1d5db' ? 'default' : 'outline'} onClick={() => setBgColor('#d1d5db')} className="rounded-full w-8 h-8 border-2" style={{backgroundColor: '#d1d5db'}} />
                   <input type="color" value={bgColor} onChange={e => setBgColor(e.target.value)} className="w-8 h-8 p-0 border-none rounded-full cursor-pointer" />
                 </div>
-              </div>
-               <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                <Label htmlFor="ai-enhance" className="flex flex-col gap-1">
-                  <span className="flex items-center"><Sparkles className="mr-2 h-4 w-4 text-primary"/>AI Enhancements</span>
-                  <span className="font-normal leading-snug text-muted-foreground">Improve lighting, color, and sharpness.</span>
-                </Label>
-                <Switch id="ai-enhance" checked={aiEnhance} onCheckedChange={setAiEnhance} />
               </div>
 
               <Separator />
