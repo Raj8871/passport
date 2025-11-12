@@ -738,14 +738,13 @@ export default function ProPassportStudioPage() {
 
               <div className="space-y-3">
                 <Label htmlFor="copies" className="flex items-center"><Grid className="mr-2 h-4 w-4" />Number of Copies</Label>
-                <Select value={String(copies)} onValueChange={(val) => setCopies(Number(val))}>
-                  <SelectTrigger id="copies">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[4, 6, 8, 12, 16, 20, 24, 30].map(num => <SelectItem key={num} value={String(num)}>{num} Copies</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Input
+                  id="copies"
+                  type="number"
+                  value={copies}
+                  onChange={(e) => setCopies(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  min="1"
+                />
               </div>
                 <div className="space-y-3">
                     <Label htmlFor="page-margin" className="flex justify-between"><span>Page Margin (px)</span><span>{pageMargin}</span></Label>
