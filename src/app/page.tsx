@@ -17,7 +17,10 @@ import {
   FileText,
   Palette,
   Minus,
-  Plus
+  Plus,
+  Video,
+  X,
+  RefreshCcw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,6 +41,7 @@ import type { PassportSize } from '@/lib/constants';
 import jsPDF from 'jspdf';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 type CanvasFilter = {
   brightness: number;
@@ -47,6 +51,101 @@ type CanvasFilter = {
 };
 
 const DPI = 300;
+
+function CameraView({
+  onCapture,
+  onClose,
+}: {
+  onCapture: (dataUrl: string) => void;
+  onClose: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    const getCameraPermission = async () => {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Camera API not available in this browser.');
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        setHasCameraPermission(true);
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      } catch (error) {
+        console.error('Error accessing camera:', error);
+        setHasCameraPermission(false);
+        toast({
+          variant: 'destructive',
+          title: 'Camera Access Denied',
+          description: 'Please enable camera permissions in your browser settings to use this app.',
+        });
+      }
+    };
+
+    getCameraPermission();
+
+    return () => {
+      stream?.getTracks().forEach(track => track.stop());
+    };
+  }, [toast]);
+
+  const handleCapture = () => {
+    if (videoRef.current) {
+      const canvas = document.createElement('canvas');
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+        onCapture(canvas.toDataURL('image/jpeg'));
+      }
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-background z-50 flex flex-col items-center justify-center p-4">
+       <Button variant="ghost" size="icon" className="absolute top-4 right-4" onClick={onClose}>
+        <X className="h-6 w-6" />
+      </Button>
+      <Card className="w-full max-w-2xl">
+        <CardHeader>
+          <CardTitle>Use Camera</CardTitle>
+          <CardDescription>Position your face in the center and capture your photo.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col items-center gap-4">
+          <div className="w-full aspect-video bg-muted rounded-md overflow-hidden relative">
+            <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+            {hasCameraPermission === false && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Alert variant="destructive" className="w-auto">
+                    <Camera className="h-4 w-4" />
+                    <AlertTitle>Camera Access Required</AlertTitle>
+                    <AlertDescription>
+                        Please allow camera access to use this feature.
+                    </AlertDescription>
+                </Alert>
+              </div>
+            )}
+             {hasCameraPermission === null && (
+                 <div className="absolute inset-0 flex items-center justify-center">
+                    <p>Requesting camera permission...</p>
+                 </div>
+             )}
+          </div>
+          <Button size="lg" onClick={handleCapture} disabled={!hasCameraPermission}>
+            <Camera className="mr-2" /> Capture Photo
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 
 export default function ProPassportStudioPage() {
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
@@ -62,12 +161,28 @@ export default function ProPassportStudioPage() {
   const [addCutLines, setAddCutLines] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { toast } = useToast();
+
+  const handleImageLoad = (src: string) => {
+    const img = new Image();
+    img.onload = () => {
+      setSourceImage(img);
+    };
+    img.onerror = () => {
+        toast({
+            variant: "destructive",
+            title: "Image Load Error",
+            description: "There was a problem loading the image.",
+        });
+    };
+    img.src = src;
+  };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -82,11 +197,9 @@ export default function ProPassportStudioPage() {
       }
       const reader = new FileReader();
       reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          setSourceImage(img);
-        };
-        img.src = e.target?.result as string;
+        if (e.target?.result) {
+            handleImageLoad(e.target.result as string);
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -96,13 +209,12 @@ export default function ProPassportStudioPage() {
     setRotation(0);
     setOffset({ x: 0, y: 0 });
     setFilters({ brightness: 100, contrast: 100, saturate: 100, sharpness: 0 });
-    // Reset zoom based on the new image and canvas size
     const canvas = mainCanvasRef.current;
     if (canvas && sourceImage) {
         const { displayWidth, displayHeight } = getCanvasDimensions();
         const scaleX = displayWidth / sourceImage.width;
         const scaleY = displayHeight / sourceImage.height;
-        setZoom(Math.min(scaleX, scaleY));
+        setZoom(Math.max(scaleX, scaleY));
     } else {
         setZoom(1);
     }
@@ -129,6 +241,7 @@ export default function ProPassportStudioPage() {
     if (sourceImage && mainCanvasRef.current) {
         resetAdjustments();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceImage]);
 
   const drawCanvas = useCallback(() => {
@@ -238,7 +351,7 @@ export default function ProPassportStudioPage() {
 
       const margin = 0.5 * DPI;
       const spacing = 0.1 * DPI;
-      const photosPerRow = 6;
+      const photosPerRow = Math.floor((a4WidthPx - 2 * margin + spacing) / (widthInPixels + spacing));
       
       let currentX = margin;
       let currentY = margin;
@@ -290,7 +403,19 @@ export default function ProPassportStudioPage() {
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+
+  if (isCameraOpen) {
+    return (
+      <CameraView
+        onCapture={(dataUrl) => {
+          handleImageLoad(dataUrl);
+          setIsCameraOpen(false);
+        }}
+        onClose={() => setIsCameraOpen(false)}
+      />
+    );
+  }
 
   if (!sourceImage) {
     return (
@@ -318,8 +443,8 @@ export default function ProPassportStudioPage() {
                 className="hidden"
                 accept="image/png, image/jpeg"
               />
-              <Button size="lg" variant="secondary" className="w-full" disabled>
-                <Camera className="mr-2 h-5 w-5" /> Use Camera (Coming Soon)
+              <Button size="lg" variant="secondary" className="w-full" onClick={() => setIsCameraOpen(true)}>
+                <Camera className="mr-2 h-5 w-5" /> Use Camera
               </Button>
             </CardContent>
           </Card>
@@ -334,6 +459,10 @@ export default function ProPassportStudioPage() {
       <div className="flex-1 grid md:grid-cols-[350px_1fr] overflow-hidden">
         {/* Tools Panel */}
         <div className="bg-card border-r overflow-y-auto">
+          <div className="flex items-center justify-between p-2 border-b">
+              <Button variant="outline" size="sm" onClick={() => setSourceImage(null)}><FileImage className="mr-2"/>New Photo</Button>
+              <Button variant="ghost" size="icon" onClick={resetAdjustments}><RefreshCcw className="h-4 w-4"/></Button>
+          </div>
           <Tabs defaultValue="crop" className="w-full">
             <TabsList className="w-full grid grid-cols-3">
               <TabsTrigger value="crop"><Crop className="mr-2" /> Crop</TabsTrigger>
@@ -352,7 +481,6 @@ export default function ProPassportStudioPage() {
                   <Button variant="outline" onClick={() => setRotation(r => r + 90)}><RotateCw className="mr-2 h-4 w-4" />+90°</Button>
                 </div>
               </div>
-              <Button variant="ghost" className="w-full text-primary" onClick={resetAdjustments}>Reset Position</Button>
             </TabsContent>
             <TabsContent value="adjustments" className="px-6 space-y-6 pt-4">
               <div className="space-y-3">
