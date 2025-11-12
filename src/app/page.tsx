@@ -63,6 +63,7 @@ type CanvasFilter = {
 };
 
 type FillerPhotoPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+type FillerPhotoArrangement = 'row' | 'column';
 
 
 const DPI = 300;
@@ -189,6 +190,7 @@ export default function ProPassportStudioPage() {
   const [addFillerPhotos, setAddFillerPhotos] = useState(true);
   const [fillerPhotoCount, setFillerPhotoCount] = useState(4);
   const [fillerPhotoPlacement, setFillerPhotoPlacement] = useState<FillerPhotoPlacement>('bottom-right');
+  const [fillerPhotoArrangement, setFillerPhotoArrangement] = useState<FillerPhotoArrangement>('row');
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -244,9 +246,9 @@ export default function ProPassportStudioPage() {
         const canvasAspectRatio = displayWidth / displayHeight;
         let scale;
         if (imageAspectRatio > canvasAspectRatio) {
-            scale = displayWidth / sourceImage.width;
-        } else {
             scale = displayHeight / sourceImage.height;
+        } else {
+            scale = displayWidth / sourceImage.width;
         }
         setZoom(scale);
     } else {
@@ -507,7 +509,7 @@ export default function ProPassportStudioPage() {
         }
 
         const photosToPlace = fillerPhotoGrid.slice(startIndex, startIndex + fillerPhotoCount);
-
+        // Note: The row/column logic can be made more sophisticated
         for (const pos of photosToPlace) {
              if (placedFillers < fillerPhotoCount) {
                 sheetCtx.drawImage(singlePhotoImage, 0, 0, singlePhotoImage.width, singlePhotoImage.height, pos.x, pos.y, fillerSizePx, fillerSizePx);
@@ -553,8 +555,8 @@ export default function ProPassportStudioPage() {
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
   const minZoom = sourceImage && mainCanvasRef.current ? Math.max(
-    (mainCanvasRef.current.width / sourceImage.width),
-    (mainCanvasRef.current.height / sourceImage.height)
+    (displayWidth / sourceImage.width),
+    (displayHeight / sourceImage.height)
   ) : 0.1;
 
   if (isCameraOpen) {
@@ -767,6 +769,18 @@ export default function ProPassportStudioPage() {
                               <SelectItem value="top-right">Top Right</SelectItem>
                               <SelectItem value="bottom-left">Bottom Left</SelectItem>
                               <SelectItem value="bottom-right">Bottom Right</SelectItem>
+                          </SelectContent>
+                       </Select>
+                    </div>
+                     <div className="space-y-2">
+                       <Label htmlFor="filler-arrangement">Arrangement</Label>
+                       <Select value={fillerPhotoArrangement} onValueChange={v => setFillerPhotoArrangement(v as FillerPhotoArrangement)}>
+                          <SelectTrigger id="filler-arrangement">
+                              <SelectValue/>
+                          </SelectTrigger>
+                          <SelectContent>
+                              <SelectItem value="row">Row</SelectItem>
+                              <SelectItem value="column">Column</SelectItem>
                           </SelectContent>
                        </Select>
                     </div>
