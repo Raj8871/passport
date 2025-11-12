@@ -831,10 +831,8 @@ export default function ProPassportStudioPage() {
                   </div>
               </div>
              {activeTab !== 'crop' && (
-                <div className="text-center text-muted-foreground p-8">
-                    <Settings className="mx-auto h-12 w-12 text-gray-400" />
-                    <h3 className="mt-2 text-sm font-medium text-gray-900">Adjust Settings</h3>
-                    <p className="mt-1 text-sm text-gray-500">Select options from the panel to adjust and export your photo.</p>
+                <div className="w-full h-full flex items-center justify-center">
+                    {/* This area is intentionally blank when not on the crop tab */}
                 </div>
              )}
         </main>
@@ -869,5 +867,3 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
-
-    
