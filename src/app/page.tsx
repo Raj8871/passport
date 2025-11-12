@@ -459,7 +459,7 @@ export default function ProPassportStudioPage() {
     const newHistoryItem: SavedPhoto = {
       id: new Date().toISOString(),
       date: new Date().toISOString(),
-      thumbnail: thumbnailDataUrl, // Only store a small thumbnail
+      thumbnail: thumbnailDataUrl,
       sheetDataUrl: '', // This will not be stored anymore
       fileType: fileType,
       fileName: fileName,
@@ -488,29 +488,28 @@ export default function ProPassportStudioPage() {
       });
     } catch (error) {
       console.error("Error saving to localStorage:", error);
-      // If it still fails, it might be because of other data in localStorage.
-      // A more robust solution could be to use IndexedDB for larger storage.
-      // For now, we'll try to prune the history.
-      if (updatedHistory.length > 1) {
-          try {
-              localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory.slice(0, 10))); // Prune to 10 items
-               toast({
-                variant: "destructive",
-                title: "Could not save to History",
-                description: "Local storage is full. Older history items were removed to make space.",
+      if ((error as DOMException).name === 'QuotaExceededError') {
+         toast({
+            variant: "destructive",
+            title: "Could not save to History",
+            description: "Local storage is full. Please clear some history items to save new ones.",
+         });
+         // Try to save with a pruned history
+         try {
+            const prunedHistory = updatedHistory.slice(0, 10);
+            localStorage.setItem('passportPhotoHistory', JSON.stringify(prunedHistory));
+             toast({
+                title: "History Pruned",
+                description: "Older history items were removed to make space.",
               });
-          } catch (e) {
-              toast({
-                variant: "destructive",
-                title: "Could not save to History",
-                description: "There was an error saving to local storage. It might be full.",
-              });
-          }
+         } catch (e) {
+             // Still failing
+         }
       } else {
           toast({
             variant: "destructive",
             title: "Could not save to History",
-            description: "There was an error saving to local storage. It might be full.",
+            description: "An unknown error occurred while saving to history.",
           });
       }
     }
@@ -1118,21 +1117,7 @@ export default function ProPassportStudioPage() {
                   </div>
               </div>
              {activeTab !== 'crop' && (
-                <div className="w-full h-full flex items-center justify-center p-4">
-                   <Card className="max-w-md text-center bg-transparent border-0 shadow-none">
-                      <CardHeader>
-                        <div className="mx-auto bg-primary/20 text-primary rounded-full p-4 w-fit mb-4">
-                            <Settings className="w-10 h-10" />
-                        </div>
-                        <CardTitle className="text-white">Adjust Settings</CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                          <p className="text-muted-foreground">
-                            Use the panels on the left to make adjustments. The crop view is disabled, but your changes will be applied.
-                          </p>
-                      </CardContent>
-                   </Card>
-                </div>
+                <div className="w-full h-full flex items-center justify-center p-4" />
              )}
         </main>
       </div>
@@ -1166,5 +1151,3 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
-
-    
