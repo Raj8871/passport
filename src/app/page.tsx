@@ -165,6 +165,7 @@ export default function ProPassportStudioPage() {
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [pageMargin, setPageMargin] = useState(15); // in pixels
   const [photoSpacing, setPhotoSpacing] = useState(5); // in pixels
+  const [activeTab, setActiveTab] = useState('crop');
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -354,8 +355,9 @@ export default function ProPassportStudioPage() {
 
       const margin = pageMargin;
       const spacing = photoSpacing;
-      const photosPerRow = 6;
       
+      const photosPerRow = Math.floor((a4WidthPx - 2 * margin + spacing) / (widthInPixels + spacing));
+
       let currentX = margin;
       let currentY = margin;
       
@@ -471,7 +473,7 @@ export default function ProPassportStudioPage() {
               <Button variant="outline" size="sm" onClick={() => setSourceImage(null)}><FileImage className="mr-2"/>New Photo</Button>
               <Button variant="ghost" size="icon" onClick={resetAdjustments}><RefreshCcw className="h-4 w-4"/></Button>
           </div>
-          <Tabs defaultValue="crop" className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList className="w-full grid grid-cols-3">
               <TabsTrigger value="crop"><Crop className="mr-2" /> Crop</TabsTrigger>
               <TabsTrigger value="adjustments"><Palette className="mr-2" /> Adjust</TabsTrigger>
@@ -573,26 +575,28 @@ export default function ProPassportStudioPage() {
         </div>
 
         {/* Canvas Area */}
-        <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
-          <div className="relative" style={{ width: displayWidth, height: displayHeight }}>
-            <canvas
-              ref={mainCanvasRef}
-              className="rounded-lg shadow-lg"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
-              style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-            />
-            <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-              {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
-            </div>
-             <div className="absolute top-2 right-2 flex flex-col gap-2">
-                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z + 0.1, minZoom * 5))}><ZoomIn /></Button>
-                <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z - 0.1, minZoom))}><ZoomOut /></Button>
-             </div>
-          </div>
-        </main>
+        {activeTab === 'crop' && (
+            <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
+                <div className="relative" style={{ width: displayWidth, height: displayHeight }}>
+                    <canvas
+                    ref={mainCanvasRef}
+                    className="rounded-lg shadow-lg"
+                    onMouseDown={handleMouseDown}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                    style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+                    />
+                    <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
+                    {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
+                    </div>
+                    <div className="absolute top-2 right-2 flex flex-col gap-2">
+                        <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z + 0.1, minZoom * 5))}><ZoomIn /></Button>
+                        <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z - 0.1, minZoom))}><ZoomOut /></Button>
+                    </div>
+                </div>
+            </main>
+        )}
       </div>
     </div>
   );
