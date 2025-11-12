@@ -173,6 +173,7 @@ export default function ProPassportStudioPage() {
   const [photoSpacing, setPhotoSpacing] = useState(5); // in pixels
   const [activeTab, setActiveTab] = useState('crop');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [showPreviewDialog, setShowPreviewDialog] = useState(false);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -227,9 +228,9 @@ export default function ProPassportStudioPage() {
         const canvasAspectRatio = displayWidth / displayHeight;
         let scale;
         if (imageAspectRatio > canvasAspectRatio) {
-            scale = displayWidth / sourceImage.width;
-        } else {
             scale = displayHeight / sourceImage.height;
+        } else {
+            scale = displayWidth / sourceImage.width;
         }
         setZoom(scale);
     } else {
@@ -369,7 +370,7 @@ export default function ProPassportStudioPage() {
       const margin = pageMargin;
       const spacing = photoSpacing;
       
-      const photosPerRow = Math.floor((a4WidthPx - 2 * margin + spacing) / (widthInPixels + spacing));
+      const photosPerRow = 6;
 
       let currentX = margin;
       let currentY = margin;
@@ -405,6 +406,7 @@ export default function ProPassportStudioPage() {
 
       if (format === 'preview') {
         setPreviewUrl(sheetDataUrl);
+        setShowPreviewDialog(true);
       } else if (format === 'png') {
         const link = document.createElement('a');
         link.href = sheetDataUrl;
@@ -428,7 +430,7 @@ export default function ProPassportStudioPage() {
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
 
   if (isCameraOpen) {
     return (
@@ -584,60 +586,70 @@ export default function ProPassportStudioPage() {
                 <Button size="lg" variant="secondary" className="w-full" onClick={() => generateSheet('pdf')} disabled={generating}>
                   <FileText className="mr-2 h-5 w-5" /> Generate PDF for Print
                 </Button>
-                <Dialog onOpenChange={(open) => !open && setPreviewUrl(null)}>
-                  <DialogTrigger asChild>
-                    <Button size="lg" variant="outline" className="w-full" onClick={() => generateSheet('preview')} disabled={generating}>
-                      <Eye className="mr-2 h-5 w-5" /> Preview Sheet
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-4xl">
-                    <DialogHeader>
-                      <DialogTitle>Sheet Preview</DialogTitle>
-                    </DialogHeader>
-                    {previewUrl ? (
-                      <div className="p-4 bg-muted rounded-md">
-                        { /* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={previewUrl} alt="Passport photo sheet preview" className="w-full h-auto object-contain rounded-md border" />
-                      </div>
-                    ) : (
-                      <p>Generating preview...</p>
-                    )}
-                    <DialogClose asChild>
-                      <Button type="button" variant="secondary">
-                        Close
-                      </Button>
-                    </DialogClose>
-                  </DialogContent>
-                </Dialog>
+                <Button size="lg" variant="outline" className="w-full" onClick={() => generateSheet('preview')} disabled={generating}>
+                  <Eye className="mr-2 h-5 w-5" /> Preview Sheet
+                </Button>
               </div>
             </TabsContent>
           </Tabs>
         </div>
 
         {/* Canvas Area */}
-        {activeTab === 'crop' && (
-            <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
-                <div className="relative" style={{ width: displayWidth, height: displayHeight }}>
-                    <canvas
-                    ref={mainCanvasRef}
-                    className="rounded-lg shadow-lg"
-                    onMouseDown={handleMouseDown}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseLeave={handleMouseUp}
-                    style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-                    />
-                    <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-                    {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
-                    </div>
-                    <div className="absolute top-2 right-2 flex flex-col gap-2">
-                        <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z + 0.1, minZoom * 5))}><ZoomIn /></Button>
-                        <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z - 0.1, minZoom))}><ZoomOut /></Button>
-                    </div>
+        <main className="flex-1 flex flex-col items-center justify-center p-4 md:p-8 bg-muted/40 overflow-auto">
+            {activeTab === 'crop' && (
+              <div className="relative" style={{ width: displayWidth, height: displayHeight }}>
+                  <canvas
+                  ref={mainCanvasRef}
+                  className="rounded-lg shadow-lg"
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
+                  style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+                  />
+                  <div className="absolute bottom-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
+                  {Math.round(activeStandard.widthCm * 10)}x{Math.round(activeStandard.heightCm * 10)} mm
+                  </div>
+                  <div className="absolute top-2 right-2 flex flex-col gap-2">
+                      <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.min(z * 1.1, minZoom * 5))}><ZoomIn /></Button>
+                      <Button size="icon" variant="outline" onClick={() => setZoom(z => Math.max(z / 1.1, minZoom))}><ZoomOut /></Button>
+                  </div>
+              </div>
+            )}
+             {activeTab !== 'crop' && (
+                <div className="text-center text-muted-foreground">
+                    <p>Select the 'Crop' tab to view and edit your photo.</p>
                 </div>
-            </main>
-        )}
+             )}
+        </main>
       </div>
+      <Dialog open={showPreviewDialog} onOpenChange={(open) => {
+          if (!open) {
+              setPreviewUrl(null);
+          }
+          setShowPreviewDialog(open);
+      }}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Sheet Preview</DialogTitle>
+          </DialogHeader>
+          {previewUrl ? (
+            <div className="p-4 bg-muted rounded-md">
+              { /* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={previewUrl} alt="Passport photo sheet preview" className="w-full h-auto object-contain rounded-md border" />
+            </div>
+          ) : (
+            <div className="flex items-center justify-center h-64">
+                <p>Generating preview...</p>
+            </div>
+          )}
+          <DialogClose asChild>
+            <Button type="button" variant="secondary">
+              Close
+            </Button>
+          </DialogClose>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
