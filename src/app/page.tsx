@@ -102,7 +102,7 @@ export default function ProPassportStudioPage() {
         const { displayWidth, displayHeight } = getCanvasDimensions();
         const scaleX = displayWidth / sourceImage.width;
         const scaleY = displayHeight / sourceImage.height;
-        setZoom(Math.min(scaleX, scaleY));
+        setZoom(Math.max(scaleX, scaleY));
     } else {
         setZoom(1);
     }
@@ -150,8 +150,8 @@ export default function ProPassportStudioPage() {
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.translate(offset.x, offset.y);
-    ctx.scale(zoom, zoom);
     ctx.rotate(rotation * Math.PI / 180);
+    ctx.scale(zoom, zoom);
     ctx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
     ctx.restore();
 
@@ -182,7 +182,6 @@ export default function ProPassportStudioPage() {
     setGenerating(true);
     setProgress(10);
     
-    // Use a short timeout to allow UI to update
     await new Promise(res => setTimeout(res, 50));
 
     const { widthInPixels, heightInPixels } = getCanvasDimensions();
@@ -195,25 +194,21 @@ export default function ProPassportStudioPage() {
       setGenerating(false);
       return;
     }
+    
+    const displayCanvas = mainCanvasRef.current;
 
-    // Draw final cropped image to temp canvas
     tempCtx.fillStyle = bgColor;
     tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-    tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
-    tempCtx.save();
     
-    // We need to calculate the total scale to apply to the temp canvas.
-    // This includes the user's zoom and the ratio between the display canvas and the high-res temp canvas.
-    const displayCanvas = mainCanvasRef.current;
-    const baseScale = Math.min(displayCanvas.width / sourceImage.width, displayCanvas.height / sourceImage.height);
-    const finalScale = (zoom / baseScale) * (widthInPixels / displayCanvas.width);
-
+    tempCtx.filter = `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturate}%)`;
+    
+    const scaleForHighRes = widthInPixels / displayCanvas.width;
+    
+    tempCtx.save();
     tempCtx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
-    // Also scale the offset
-    const offsetScale = widthInPixels / displayCanvas.width;
-    tempCtx.translate(offset.x * offsetScale, offset.y * offsetScale);
-    tempCtx.scale(finalScale, finalScale);
+    tempCtx.translate(offset.x * scaleForHighRes, offset.y * scaleForHighRes);
     tempCtx.rotate(rotation * Math.PI / 180);
+    tempCtx.scale(zoom * scaleForHighRes, zoom * scaleForHighRes);
     tempCtx.drawImage(sourceImage, -sourceImage.width / 2, -sourceImage.height / 2, sourceImage.width, sourceImage.height);
     tempCtx.restore();
 
@@ -228,7 +223,7 @@ export default function ProPassportStudioPage() {
       setProgress(60);
       await new Promise(res => setTimeout(res, 50));
 
-      const a4WidthPx = 8.27 * DPI; // A4 dimensions in inches * DPI
+      const a4WidthPx = 8.27 * DPI;
       const a4HeightPx = 11.69 * DPI;
       const sheetCanvas = document.createElement('canvas');
       sheetCanvas.width = a4WidthPx;
@@ -241,7 +236,7 @@ export default function ProPassportStudioPage() {
       sheetCtx.fillStyle = '#ffffff';
       sheetCtx.fillRect(0, 0, a4WidthPx, a4HeightPx);
 
-      const margin = 0.5 * DPI; // 0.5 inch margin
+      const margin = 0.5 * DPI;
       const spacing = 0.1 * DPI;
       const availableWidth = a4WidthPx - 2 * margin;
       const photosPerRow = Math.floor((availableWidth + spacing) / (widthInPixels + spacing));
@@ -249,11 +244,12 @@ export default function ProPassportStudioPage() {
       let currentY = margin;
       
       for (let i = 0; i < copies; i++) {
-        if (currentX + widthInPixels > a4WidthPx - margin) {
+        if (i > 0 && i % photosPerRow === 0) {
           currentX = margin;
           currentY += heightInPixels + spacing;
         }
-        if (currentY + heightInPixels > a4HeightPx - margin) break; // Stop if it overflows page
+
+        if (currentY + heightInPixels > a4HeightPx - margin) break;
         
         sheetCtx.drawImage(singlePhotoImage, currentX, currentY);
 
@@ -294,7 +290,7 @@ export default function ProPassportStudioPage() {
 
   const { displayWidth, displayHeight } = getCanvasDimensions();
   
-  const minZoom = sourceImage && mainCanvasRef.current ? Math.min(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
+  const minZoom = sourceImage && mainCanvasRef.current ? Math.max(mainCanvasRef.current.width / sourceImage.width, mainCanvasRef.current.height / sourceImage.height) : 0.1;
 
   if (!sourceImage) {
     return (
