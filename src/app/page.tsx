@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
@@ -60,6 +61,9 @@ type CanvasFilter = {
   saturate: number;
   sharpness: number; // Not a direct CSS filter, will need custom logic if possible
 };
+
+type FillerPhotoPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
 
 const DPI = 300;
 
@@ -182,7 +186,9 @@ export default function ProPassportStudioPage() {
   const [aiEnhance, setAiEnhance] = useState(false);
   const [outputFormat, setOutputFormat] = useState<'png' | 'jpeg'>('png');
   const [jpegQuality, setJpegQuality] = useState(92);
-  const [fillEmptySpace, setFillEmptySpace] = useState(true);
+  const [addFillerPhotos, setAddFillerPhotos] = useState(true);
+  const [fillerPhotoCount, setFillerPhotoCount] = useState(4);
+  const [fillerPhotoPlacement, setFillerPhotoPlacement] = useState<FillerPhotoPlacement>('bottom-right');
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -420,18 +426,19 @@ export default function ProPassportStudioPage() {
       const margin = pageMargin;
       const spacing = photoSpacing;
       
+      const mainPhotosBoundingBox = {
+        minX: a4WidthPx,
+        minY: a4HeightPx,
+        maxX: 0,
+        maxY: 0,
+      };
+
       const photosPerRow = Math.floor((a4WidthPx - margin * 2 + spacing) / (widthInPixels + spacing));
 
       let currentX = margin;
       let currentY = margin;
-      let maxUsedY = 0;
       
       for (let i = 0; i < copies; i++) {
-        if (i > 0 && i % photosPerRow === 0) {
-          currentX = margin;
-          currentY += heightInPixels + spacing;
-        }
-        
         if (currentX + widthInPixels > a4WidthPx - margin) {
             currentX = margin;
             currentY += heightInPixels + spacing;
@@ -440,52 +447,75 @@ export default function ProPassportStudioPage() {
         if (currentY + heightInPixels > a4HeightPx - margin) break;
         
         sheetCtx.drawImage(singlePhotoImage, currentX, currentY);
+        
+        mainPhotosBoundingBox.minX = Math.min(mainPhotosBoundingBox.minX, currentX);
+        mainPhotosBoundingBox.minY = Math.min(mainPhotosBoundingBox.minY, currentY);
+        mainPhotosBoundingBox.maxX = Math.max(mainPhotosBoundingBox.maxX, currentX + widthInPixels);
+        mainPhotosBoundingBox.maxY = Math.max(mainPhotosBoundingBox.maxY, currentY + heightInPixels);
 
         if (addCutLines) {
           sheetCtx.strokeStyle = '#cccccc';
           sheetCtx.lineWidth = 1;
-          // Draw rect around photo
           sheetCtx.strokeRect(currentX, currentY, widthInPixels, heightInPixels);
         }
         
-        maxUsedY = Math.max(maxUsedY, currentY + heightInPixels);
         currentX += widthInPixels + spacing;
       }
 
-      // --- Fill empty space logic ---
-      if (fillEmptySpace) {
+      // --- Filler photos logic ---
+      if (addFillerPhotos) {
         const fillerSizePx = 1 * DPI; // 1x1 inch
+        const fillerPhotoGrid = [];
         
-        const drawFillerPhotos = (startX: number, startY: number, endX: number, endY: number) => {
-          let fillerX = startX;
-          let fillerY = startY;
-
-          while (fillerY + fillerSizePx <= endY) {
-            while (fillerX + fillerSizePx <= endX) {
-              sheetCtx.drawImage(singlePhotoImage, 0, 0, singlePhotoImage.width, singlePhotoImage.height, fillerX, fillerY, fillerSizePx, fillerSizePx);
-              if (addCutLines) {
-                sheetCtx.strokeRect(fillerX, fillerY, fillerSizePx, fillerSizePx);
-              }
-              fillerX += fillerSizePx + spacing;
-            }
-            fillerX = startX;
-            fillerY += fillerSizePx + spacing;
-          }
-        };
-
-        // Fill space to the right of the last row
-        if (currentX < a4WidthPx - margin) {
-            const startFillX = currentX;
-            const startFillY = currentY;
-            const endFillX = a4WidthPx - margin;
-            const endFillY = currentY + heightInPixels;
-            drawFillerPhotos(startFillX, startFillY, endFillX, endFillY);
+        // Find empty spots
+        const isOccupied = (x: number, y: number, width: number, height: number) => {
+            const passportBox = { left: mainPhotosBoundingBox.minX, top: mainPhotosBoundingBox.minY, right: mainPhotosBoundingBox.maxX, bottom: mainPhotosBoundingBox.maxY };
+            const fillerBox = { left: x, top: y, right: x + width, bottom: y + height };
+            // Simple check if it overlaps with the main photos block. A more robust solution would check individual photo placements.
+            return fillerBox.left < passportBox.right && fillerBox.right > passportBox.left &&
+                   fillerBox.top < passportBox.bottom && fillerBox.bottom > passportBox.top;
         }
 
-        // Fill space below all main photos
-        const startFillY_bottom = maxUsedY + spacing;
-        if (startFillY_bottom < a4HeightPx - margin) {
-            drawFillerPhotos(margin, startFillY_bottom, a4WidthPx - margin, a4HeightPx - margin);
+        const maxFillerCols = Math.floor((a4WidthPx - margin * 2 + spacing) / (fillerSizePx + spacing));
+        const maxFillerRows = Math.floor((a4HeightPx - margin * 2 + spacing) / (fillerSizePx + spacing));
+        
+        for (let r = 0; r < maxFillerRows; r++) {
+            for (let c = 0; c < maxFillerCols; c++) {
+                const x = margin + c * (fillerSizePx + spacing);
+                const y = margin + r * (fillerSizePx + spacing);
+                if (x + fillerSizePx <= a4WidthPx - margin && y + fillerSizePx <= a4HeightPx - margin) {
+                    if (!isOccupied(x, y, fillerSizePx, fillerSizePx)) {
+                       fillerPhotoGrid.push({ x, y });
+                    }
+                }
+            }
+        }
+        
+        let placedFillers = 0;
+        let startIndex = 0;
+        
+        if (fillerPhotoPlacement === 'top-left') {
+            startIndex = 0;
+        } else if (fillerPhotoPlacement === 'top-right') {
+            // This is an approximation. We sort by X descending, then Y ascending.
+            fillerPhotoGrid.sort((a,b) => b.x - a.x || a.y - b.y);
+        } else if (fillerPhotoPlacement === 'bottom-left') {
+            // This is an approximation. We sort by Y descending, then X ascending.
+            fillerPhotoGrid.sort((a,b) => b.y - a.y || a.x - b.x);
+        } else if (fillerPhotoPlacement === 'bottom-right') {
+            startIndex = Math.max(0, fillerPhotoGrid.length - fillerPhotoCount);
+        }
+
+        const photosToPlace = fillerPhotoGrid.slice(startIndex, startIndex + fillerPhotoCount);
+
+        for (const pos of photosToPlace) {
+             if (placedFillers < fillerPhotoCount) {
+                sheetCtx.drawImage(singlePhotoImage, 0, 0, singlePhotoImage.width, singlePhotoImage.height, pos.x, pos.y, fillerSizePx, fillerSizePx);
+                if (addCutLines) {
+                    sheetCtx.strokeRect(pos.x, pos.y, fillerSizePx, fillerSizePx);
+                }
+                placedFillers++;
+             }
         }
       }
 
@@ -703,12 +733,45 @@ export default function ProPassportStudioPage() {
                 <Switch id="cut-lines" checked={addCutLines} onCheckedChange={setAddCutLines} />
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border p-3 shadow-sm">
-                <Label htmlFor="fill-space" className="flex flex-col gap-1">
-                  <span className="flex items-center"><Maximize className="mr-2 h-4 w-4 text-primary"/>Optimize Paper Usage</span>
-                  <span className="font-normal leading-snug text-muted-foreground">Fill empty space with 1x1 inch photos.</span>
-                </Label>
-                <Switch id="fill-space" checked={fillEmptySpace} onCheckedChange={setFillEmptySpace} />
+              <div className="rounded-lg border p-3 shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="fill-space" className="flex flex-col gap-1">
+                    <span className="flex items-center"><Maximize className="mr-2 h-4 w-4 text-primary"/>Add 1x1 Photos</span>
+                    <span className="font-normal leading-snug text-muted-foreground">Fill empty space with smaller photos.</span>
+                  </Label>
+                  <Switch id="fill-space" checked={addFillerPhotos} onCheckedChange={setAddFillerPhotos} />
+                </div>
+                {addFillerPhotos && (
+                  <div className='space-y-3 animation-in fade-in'>
+                    <div className="space-y-2">
+                       <Label htmlFor="filler-count">Number of 1x1 Photos</Label>
+                       <Select value={String(fillerPhotoCount)} onValueChange={v => setFillerPhotoCount(Number(v))}>
+                          <SelectTrigger id="filler-count">
+                              <SelectValue/>
+                          </SelectTrigger>
+                          <SelectContent>
+                              {Array.from({length: 10}, (_, i) => i + 1).map(num => 
+                                <SelectItem key={num} value={String(num)}>{num}</SelectItem>
+                              )}
+                          </SelectContent>
+                       </Select>
+                    </div>
+                     <div className="space-y-2">
+                       <Label htmlFor="filler-placement">Placement</Label>
+                       <Select value={fillerPhotoPlacement} onValueChange={v => setFillerPhotoPlacement(v as FillerPhotoPlacement)}>
+                          <SelectTrigger id="filler-placement">
+                              <SelectValue/>
+                          </SelectTrigger>
+                          <SelectContent>
+                              <SelectItem value="top-left">Top Left</SelectItem>
+                              <SelectItem value="top-right">Top Right</SelectItem>
+                              <SelectItem value="bottom-left">Bottom Left</SelectItem>
+                              <SelectItem value="bottom-right">Bottom Right</SelectItem>
+                          </SelectContent>
+                       </Select>
+                    </div>
+                  </div>
+                )}
               </div>
               
               {generating && (
@@ -792,3 +855,5 @@ export default function ProPassportStudioPage() {
     </div>
   );
 }
+
+    
