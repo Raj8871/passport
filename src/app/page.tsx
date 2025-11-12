@@ -391,9 +391,9 @@ export default function ProPassportStudioPage() {
 
   const handleMouseUp = () => setIsDragging(false);
 
-  const saveToHistory = (sheetDataUrl: string) => {
+  const saveToHistory = (sheetDataUrl: string, fileType: 'png' | 'pdf') => {
     if (!originalImageSrc) return;
-
+  
     const settings: SavedPhotoSettings = {
       zoom, rotation, offset, filters, bgColor, 
       standardName: activeStandard.name, copies, addCutLines, pageMargin, photoSpacing,
@@ -405,7 +405,10 @@ export default function ProPassportStudioPage() {
     const newHistoryItem: SavedPhoto = {
       id: new Date().toISOString(),
       date: new Date().toISOString(),
-      thumbnail: sheetDataUrl,
+      thumbnail: sheetDataUrl, // For preview on history page
+      sheetDataUrl: sheetDataUrl, // The full data URL for re-download
+      fileType: fileType,
+      fileName: `passport_photos_${new Date().getTime()}.${fileType}`,
       originalImageSrc: originalImageSrc,
       settings: settings,
     };
@@ -415,12 +418,20 @@ export default function ProPassportStudioPage() {
     
     const updatedHistory = [newHistoryItem, ...existingHistory];
     
-    localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory));
-    
-    toast({
-      title: "Saved to History",
-      description: "Your photo and settings have been saved.",
-    });
+    try {
+      localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory));
+      toast({
+        title: "Saved to History",
+        description: "Your photo sheet has been saved. View it in the History page.",
+      });
+    } catch (error) {
+      console.error("Error saving to localStorage:", error);
+      toast({
+        variant: "destructive",
+        title: "Could not save to History",
+        description: "There was an error saving to local storage. It might be full.",
+      });
+    }
   };
 
   const generateSheet = async (format: 'png' | 'pdf' | 'preview') => {
@@ -617,27 +628,20 @@ export default function ProPassportStudioPage() {
       setProgress(90);
       await new Promise(res => setTimeout(res, 50));
 
-      const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
-
-      if (format !== 'preview') {
-          saveToHistory(sheetDataUrl);
-      }
-      
       if (format === 'preview') {
+        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
         setPreviewUrl(sheetDataUrl);
         setShowPreviewDialog(true);
       } else if (format === 'png' || (format === 'pdf' && outputFormat === 'png')) {
-        const link = document.createElement('a');
-        link.href = sheetDataUrl;
-        link.download = `passport_photos.${outputFormat}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
+        saveToHistory(sheetDataUrl, format);
       } else if (format === 'pdf') {
         const pdf = new jsPDF('p', 'in', 'a4');
         const pdfImageFormat = outputFormat.toUpperCase() as 'PNG' | 'JPEG';
+        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
         pdf.addImage(sheetDataUrl, pdfImageFormat, 0, 0, 8.27, 11.69);
-        pdf.save('passport_photos.pdf');
+        const pdfDataUrl = pdf.output('datauristring');
+        saveToHistory(pdfDataUrl, 'pdf');
       }
 
       setProgress(100);
@@ -680,7 +684,7 @@ export default function ProPassportStudioPage() {
               </div>
               <CardTitle className="font-headline text-3xl mt-4">ProPassport Studio</CardTitle>
               <CardDescription className="text-base">
-                Create professional passport photos in seconds. Now with AI enhancements.
+                Create professional passport photos in seconds.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -942,10 +946,10 @@ export default function ProPassportStudioPage() {
 
               <div className="space-y-2 pt-4">
                 <Button size="lg" className="w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => generateSheet(outputFormat)} disabled={generating}>
-                  <Download className="mr-2 h-5 w-5" /> Download as {outputFormat.toUpperCase()}
+                  <Download className="mr-2 h-5 w-5" /> Save as {outputFormat.toUpperCase()}
                 </Button>
                 <Button size="lg" variant="secondary" className="w-full" onClick={() => generateSheet('pdf')} disabled={generating}>
-                  <FileText className="mr-2 h-5 w-5" /> Generate PDF for Print
+                  <FileText className="mr-2 h-5 w-5" /> Save as PDF for Print
                 </Button>
                 <Button size="lg" variant="outline" className="w-full" onClick={() => generateSheet('preview')} disabled={generating}>
                   <Eye className="mr-2 h-5 w-5" /> Preview Sheet
@@ -977,7 +981,14 @@ export default function ProPassportStudioPage() {
               </div>
              {activeTab !== 'crop' && (
                 <div className="w-full h-full flex items-center justify-center">
-                    {/* This area is intentionally blank when not on the crop tab */}
+                    <Card className="w-full max-w-sm">
+                        <CardHeader>
+                            <CardTitle>Adjust Settings</CardTitle>
+                            <CardDescription>
+                                Use the panels on the left to make adjustments. The preview will update here. For crop adjustments, please go back to the 'Crop' tab.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
                 </div>
              )}
         </main>

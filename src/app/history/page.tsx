@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Header from '@/components/header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Trash2, Printer, Eye, Info } from 'lucide-react';
+import { Trash2, Printer, Eye, Info, Download } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,19 +19,27 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from '@/components/ui/badge';
 import type { SavedPhoto } from '@/lib/types';
+import { useToast } from '@/hooks/use-toast';
 
 
 export default function HistoryPage() {
   const [history, setHistory] = useState<SavedPhoto[]>([]);
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
   const router = useRouter();
+  const { toast } = useToast();
 
   useEffect(() => {
     const savedHistory = localStorage.getItem('passportPhotoHistory');
     if (savedHistory) {
-      setHistory(JSON.parse(savedHistory));
+        try {
+            setHistory(JSON.parse(savedHistory));
+        } catch (error) {
+            console.error("Failed to parse history from localStorage", error);
+            toast({ title: "Could not load history", variant: "destructive" });
+            localStorage.removeItem('passportPhotoHistory'); // Clear corrupted data
+        }
     }
-  }, []);
+  }, [toast]);
 
   const deleteHistoryItem = (id: string) => {
     const updatedHistory = history.filter(item => item.id !== id);
@@ -48,6 +56,15 @@ export default function HistoryPage() {
   const reprintPhoto = (item: SavedPhoto) => {
     sessionStorage.setItem('reprintData', JSON.stringify(item));
     router.push('/');
+  }
+
+  const downloadItem = (item: SavedPhoto) => {
+    const link = document.createElement('a');
+    link.href = item.sheetDataUrl;
+    link.download = item.fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   }
 
   return (
@@ -108,11 +125,15 @@ export default function HistoryPage() {
                         <div className="flex flex-wrap gap-2 my-2">
                             <Badge variant="secondary">{item.settings.copies} copies</Badge>
                             <Badge variant="outline">{item.settings.standardName}</Badge>
+                            <Badge variant="default" className="uppercase">{item.fileType}</Badge>
                         </div>
                     </div>
                   <div className="flex justify-end gap-2 mt-4">
-                    <Button variant="outline" size="icon" onClick={() => reprintPhoto(item)} title="View & Reprint">
+                    <Button variant="outline" size="icon" onClick={() => reprintPhoto(item)} title="Edit & Re-save">
                         <Eye className="h-4 w-4"/>
+                    </Button>
+                     <Button variant="default" size="icon" onClick={() => downloadItem(item)} title={`Download ${item.fileName}`}>
+                        <Download className="h-4 w-4"/>
                     </Button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>

@@ -42,5 +42,8 @@ export type CanvasFilter = {
     thumbnail: string;
     originalImageSrc: string;
     settings: SavedPhotoSettings;
+    sheetDataUrl: string;
+    fileType: 'png' | 'pdf';
+    fileName: string;
   };
   
