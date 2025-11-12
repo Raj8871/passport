@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect } from 'react';
@@ -32,7 +33,10 @@ export default function HistoryPage() {
     const savedHistory = localStorage.getItem('passportPhotoHistory');
     if (savedHistory) {
         try {
-            setHistory(JSON.parse(savedHistory));
+            const parsedHistory = JSON.parse(savedHistory);
+            // Ensure sheetDataUrl is not used for re-downloading logic
+            const sanitizedHistory = parsedHistory.map((item: SavedPhoto) => ({...item, sheetDataUrl: ''}));
+            setHistory(sanitizedHistory);
         } catch (error) {
             console.error("Failed to parse history from localStorage", error);
             toast({ title: "Could not load history", variant: "destructive" });
@@ -59,12 +63,10 @@ export default function HistoryPage() {
   }
 
   const downloadItem = (item: SavedPhoto) => {
-    const link = document.createElement('a');
-    link.href = item.sheetDataUrl;
-    link.download = item.fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    toast({
+        title: "Reprint to Download",
+        description: "To download this file again, please use the 'Edit & Re-save' feature and generate a new sheet.",
+    });
   }
 
   return (

@@ -122,15 +122,19 @@ function CameraView({
   }, [toast]);
   
   useEffect(() => {
+    let countdownInterval: NodeJS.Timeout | null = null;
     if (countdown > 0) {
-      const interval = setInterval(() => {
+      countdownInterval = setInterval(() => {
         setCountdown(c => c - 1);
       }, 1000);
-      return () => clearInterval(interval);
     } else if (countdown === 0 && timer > 0) {
       handleCapture();
       setTimer(0);
     }
+    return () => {
+      if(countdownInterval) clearInterval(countdownInterval);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countdown, timer]);
 
   const startTimer = (seconds: number) => {
@@ -190,12 +194,28 @@ function CameraView({
             <Button size="lg" onClick={handleCapture} disabled={!hasCameraPermission || countdown > 0}>
                 <Camera className="mr-2" /> Capture Now
             </Button>
-            <Button size="lg" variant="outline" onClick={() => startTimer(3)} disabled={!hasCameraPermission || countdown > 0}>
-                <Timer className="mr-2" /> 3s
-            </Button>
-             <Button size="lg" variant="outline" onClick={() => startTimer(5)} disabled={!hasCameraPermission || countdown > 0}>
-                <Timer className="mr-2" /> 5s
-            </Button>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button size="lg" variant="outline" onClick={() => startTimer(3)} disabled={!hasCameraPermission || countdown > 0}>
+                      <Timer className="mr-2" /> 3s
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>3-second timer</p>
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button size="lg" variant="outline" onClick={() => startTimer(5)} disabled={!hasCameraPermission || countdown > 0}>
+                      <Timer className="mr-2" /> 5s
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>5-second timer</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
         </CardContent>
       </Card>
@@ -425,7 +445,7 @@ export default function ProPassportStudioPage() {
 
   const handleMouseUp = () => setIsDragging(false);
 
-  const saveToHistory = (sheetDataUrl: string, fileType: 'png' | 'pdf') => {
+  const saveToHistory = (thumbnailDataUrl: string, fileName: string, fileType: 'png' | 'pdf') => {
     if (!originalImageSrc) return;
   
     const settings: SavedPhotoSettings = {
@@ -439,16 +459,24 @@ export default function ProPassportStudioPage() {
     const newHistoryItem: SavedPhoto = {
       id: new Date().toISOString(),
       date: new Date().toISOString(),
-      thumbnail: sheetDataUrl, // For preview on history page
-      sheetDataUrl: sheetDataUrl, // The full data URL for re-download
+      thumbnail: thumbnailDataUrl, // Only store a small thumbnail
+      sheetDataUrl: '', // This will not be stored anymore
       fileType: fileType,
-      fileName: `passport_photos_${new Date().getTime()}.${fileType}`,
+      fileName: fileName,
       originalImageSrc: originalImageSrc,
       settings: settings,
     };
     
     const existingHistoryStr = localStorage.getItem('passportPhotoHistory');
-    const existingHistory: SavedPhoto[] = existingHistoryStr ? JSON.parse(existingHistoryStr) : [];
+    let existingHistory: SavedPhoto[] = [];
+    if (existingHistoryStr) {
+        try {
+            existingHistory = JSON.parse(existingHistoryStr);
+        } catch(e) {
+            console.error("Could not parse history, resetting.", e);
+            existingHistory = [];
+        }
+    }
     
     const updatedHistory = [newHistoryItem, ...existingHistory];
     
@@ -456,15 +484,35 @@ export default function ProPassportStudioPage() {
       localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory));
       toast({
         title: "Saved to History",
-        description: "Your photo sheet has been saved. View it in the History page.",
+        description: "Your photo settings have been saved. You can reprint from the History page.",
       });
     } catch (error) {
       console.error("Error saving to localStorage:", error);
-      toast({
-        variant: "destructive",
-        title: "Could not save to History",
-        description: "There was an error saving to local storage. It might be full.",
-      });
+      // If it still fails, it might be because of other data in localStorage.
+      // A more robust solution could be to use IndexedDB for larger storage.
+      // For now, we'll try to prune the history.
+      if (updatedHistory.length > 1) {
+          try {
+              localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory.slice(0, 10))); // Prune to 10 items
+               toast({
+                variant: "destructive",
+                title: "Could not save to History",
+                description: "Local storage is full. Older history items were removed to make space.",
+              });
+          } catch (e) {
+              toast({
+                variant: "destructive",
+                title: "Could not save to History",
+                description: "There was an error saving to local storage. It might be full.",
+              });
+          }
+      } else {
+          toast({
+            variant: "destructive",
+            title: "Could not save to History",
+            description: "There was an error saving to local storage. It might be full.",
+          });
+      }
     }
   };
 
@@ -661,21 +709,36 @@ export default function ProPassportStudioPage() {
 
       setProgress(90);
       await new Promise(res => setTimeout(res, 50));
+      
+      const fileName = `passport_photos_${new Date().getTime()}.${format}`;
+      const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
 
       if (format === 'preview') {
-        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
         setPreviewUrl(sheetDataUrl);
         setShowPreviewDialog(true);
-      } else if (format === 'png' || (format === 'pdf' && outputFormat === 'png')) {
-        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
-        saveToHistory(sheetDataUrl, format);
-      } else if (format === 'pdf') {
-        const pdf = new jsPDF('p', 'in', 'a4');
-        const pdfImageFormat = outputFormat.toUpperCase() as 'PNG' | 'JPEG';
-        const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
-        pdf.addImage(sheetDataUrl, pdfImageFormat, 0, 0, 8.27, 11.69);
-        const pdfDataUrl = pdf.output('datauristring');
-        saveToHistory(pdfDataUrl, 'pdf');
+      } else {
+        // Create a thumbnail for history
+        const thumbCanvas = document.createElement('canvas');
+        const thumbCtx = thumbCanvas.getContext('2d');
+        const thumbWidth = 200;
+        thumbCanvas.width = thumbWidth;
+        thumbCanvas.height = thumbWidth * (sheetCanvas.height / sheetCanvas.width);
+        thumbCtx?.drawImage(sheetCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+        const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.5); // Low quality JPEG for small size
+
+        if (format === 'pdf') {
+          const pdf = new jsPDF('p', 'in', 'a4');
+          const pdfImageFormat = outputFormat.toUpperCase() as 'PNG' | 'JPEG';
+          pdf.addImage(sheetDataUrl, pdfImageFormat, 0, 0, 8.27, 11.69);
+          pdf.save(fileName);
+          saveToHistory(thumbnailDataUrl, fileName, 'pdf');
+        } else { // PNG or JPEG
+          const link = document.createElement('a');
+          link.href = sheetDataUrl;
+          link.download = fileName;
+          link.click();
+          saveToHistory(thumbnailDataUrl, fileName, 'png');
+        }
       }
 
       setProgress(100);
@@ -1055,15 +1118,19 @@ export default function ProPassportStudioPage() {
                   </div>
               </div>
              {activeTab !== 'crop' && (
-                <div className="w-full h-full flex items-center justify-center">
-                   <Card className="max-w-md text-center">
-                    <CardHeader>
-                      <div className="mx-auto bg-primary text-primary-foreground rounded-full p-3 w-fit mb-4">
-                          <Settings className="w-8 h-8" />
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                    </CardContent>
+                <div className="w-full h-full flex items-center justify-center p-4">
+                   <Card className="max-w-md text-center bg-transparent border-0 shadow-none">
+                      <CardHeader>
+                        <div className="mx-auto bg-primary/20 text-primary rounded-full p-4 w-fit mb-4">
+                            <Settings className="w-10 h-10" />
+                        </div>
+                        <CardTitle className="text-white">Adjust Settings</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                          <p className="text-muted-foreground">
+                            Use the panels on the left to make adjustments. The crop view is disabled, but your changes will be applied.
+                          </p>
+                      </CardContent>
                    </Card>
                 </div>
              )}
