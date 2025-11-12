@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { LogoIcon } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { History } from 'lucide-react';
 
 export default function Header() {
   return (
@@ -13,7 +15,12 @@ export default function Header() {
         </Link>
         <div className="flex flex-1 items-center justify-end space-x-4">
           <nav className="flex items-center space-x-1">
-            {/* AuthButton removed */}
+            <Button variant="ghost" size="icon" asChild>
+                <Link href="/history">
+                    <History className="h-5 w-5" />
+                    <span className="sr-only">History</span>
+                </Link>
+            </Button>
           </nav>
         </div>
       </div>

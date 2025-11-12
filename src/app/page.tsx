@@ -57,6 +57,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import type { SavedPhoto, SavedPhotoSettings } from '@/lib/types';
 
 
 type CanvasFilter = {
@@ -171,6 +172,7 @@ function CameraView({
 
 export default function ProPassportStudioPage() {
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
+  const [originalImageSrc, setOriginalImageSrc] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -209,12 +211,61 @@ export default function ProPassportStudioPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { toast } = useToast();
+  
+  useEffect(() => {
+    // Check for reprint data on mount
+    const reprintDataStr = sessionStorage.getItem('reprintData');
+    if (reprintDataStr) {
+      try {
+        const reprintData: SavedPhoto = JSON.parse(reprintDataStr);
+        handleImageLoad(reprintData.originalImageSrc, (img) => {
+            setSourceImage(img);
+            // Restore all settings
+            const s = reprintData.settings;
+            setZoom(s.zoom);
+            setRotation(s.rotation);
+            setOffset(s.offset);
+            setFilters(s.filters);
+            setBgColor(s.bgColor);
+            setActiveStandard(PASSPORT_SIZES.find(ps => ps.name === s.standardName) || PASSPORT_SIZES[0]);
+            setCopies(s.copies);
+            setAddCutLines(s.addCutLines);
+            setPageMargin(s.pageMargin);
+            setPhotoSpacing(s.photoSpacing);
+            setOutputFormat(s.outputFormat);
+            setJpegQuality(s.jpegQuality);
+            setAddFillerPhotos(s.addFillerPhotos);
+            setFillerPhotoCount(s.fillerPhotoCount);
+            setFillerPhotoPlacement(s.fillerPhotoPlacement);
+            setAddPhotoBorder(s.addPhotoBorder);
+            setPhotoBorderWidth(s.photoBorderWidth);
+            setPhotoBorderColor(s.photoBorderColor);
+            setPageBgColor(s.pageBgColor);
+            setAddWatermark(s.addWatermark);
+            setWatermarkText(s.watermarkText);
+            setWatermarkOpacity(s.watermarkOpacity);
+            setWatermarkSize(s.watermarkSize);
+            setActiveTab('export');
+        });
+      } catch (error) {
+        console.error("Failed to parse reprint data", error);
+        toast({ title: "Could not load saved photo", variant: "destructive" });
+      } finally {
+        // Clean up sessionStorage
+        sessionStorage.removeItem('reprintData');
+      }
+    }
+  }, [toast]);
 
-  const handleImageLoad = (src: string) => {
+  const handleImageLoad = (src: string, callback?: (img: HTMLImageElement) => void) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       setSourceImage(img);
+      setOriginalImageSrc(src);
+      if (callback) {
+        callback(img);
+      }
     };
     img.onerror = () => {
         toast({
@@ -339,6 +390,38 @@ export default function ProPassportStudioPage() {
   };
 
   const handleMouseUp = () => setIsDragging(false);
+
+  const saveToHistory = (sheetDataUrl: string) => {
+    if (!originalImageSrc) return;
+
+    const settings: SavedPhotoSettings = {
+      zoom, rotation, offset, filters, bgColor, 
+      standardName: activeStandard.name, copies, addCutLines, pageMargin, photoSpacing,
+      outputFormat, jpegQuality, addFillerPhotos, fillerPhotoCount, fillerPhotoPlacement,
+      addPhotoBorder, photoBorderWidth, photoBorderColor, pageBgColor, addWatermark,
+      watermarkText, watermarkOpacity, watermarkSize,
+    };
+    
+    const newHistoryItem: SavedPhoto = {
+      id: new Date().toISOString(),
+      date: new Date().toISOString(),
+      thumbnail: sheetDataUrl,
+      originalImageSrc: originalImageSrc,
+      settings: settings,
+    };
+    
+    const existingHistoryStr = localStorage.getItem('passportPhotoHistory');
+    const existingHistory: SavedPhoto[] = existingHistoryStr ? JSON.parse(existingHistoryStr) : [];
+    
+    const updatedHistory = [newHistoryItem, ...existingHistory];
+    
+    localStorage.setItem('passportPhotoHistory', JSON.stringify(updatedHistory));
+    
+    toast({
+      title: "Saved to History",
+      description: "Your photo and settings have been saved.",
+    });
+  };
 
   const generateSheet = async (format: 'png' | 'pdf' | 'preview') => {
     if (!sourceImage || !mainCanvasRef.current) return;
@@ -536,6 +619,10 @@ export default function ProPassportStudioPage() {
 
       const sheetDataUrl = sheetCanvas.toDataURL(`image/${outputFormat}`, jpegQuality / 100);
 
+      if (format !== 'preview') {
+          saveToHistory(sheetDataUrl);
+      }
+      
       if (format === 'preview') {
         setPreviewUrl(sheetDataUrl);
         setShowPreviewDialog(true);
@@ -624,7 +711,7 @@ export default function ProPassportStudioPage() {
         {/* Tools Panel */}
         <div className="bg-card border-r overflow-y-auto">
           <div className="flex items-center justify-between p-2 border-b">
-              <Button variant="outline" size="sm" onClick={() => setSourceImage(null)}><FileImage className="mr-2"/>New Photo</Button>
+              <Button variant="outline" size="sm" onClick={() => { setSourceImage(null); setOriginalImageSrc(null); }}><FileImage className="mr-2"/>New Photo</Button>
               <Button variant="ghost" size="icon" onClick={resetAdjustments}><RefreshCcw className="h-4 w-4"/></Button>
           </div>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
