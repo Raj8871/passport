@@ -16,9 +16,7 @@ import {
   Grid,
   FileText,
   Palette,
-  Minus,
-  Plus,
-  Video,
+  Eye,
   X,
   RefreshCcw,
 } from 'lucide-react';
@@ -42,7 +40,15 @@ import jsPDF from 'jspdf';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Input } from '@/components/ui/input';
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from '@/components/ui/dialog';
+
 
 type CanvasFilter = {
   brightness: number;
@@ -166,6 +172,7 @@ export default function ProPassportStudioPage() {
   const [pageMargin, setPageMargin] = useState(15); // in pixels
   const [photoSpacing, setPhotoSpacing] = useState(5); // in pixels
   const [activeTab, setActiveTab] = useState('crop');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
 
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -216,9 +223,15 @@ export default function ProPassportStudioPage() {
     const canvas = mainCanvasRef.current;
     if (canvas && sourceImage) {
         const { displayWidth, displayHeight } = getCanvasDimensions();
-        const scaleX = displayWidth / sourceImage.width;
-        const scaleY = displayHeight / sourceImage.height;
-        setZoom(Math.min(scaleX, scaleY));
+        const imageAspectRatio = sourceImage.width / sourceImage.height;
+        const canvasAspectRatio = displayWidth / displayHeight;
+        let scale;
+        if (imageAspectRatio > canvasAspectRatio) {
+            scale = displayWidth / sourceImage.width;
+        } else {
+            scale = displayHeight / sourceImage.height;
+        }
+        setZoom(scale);
     } else {
         setZoom(1);
     }
@@ -294,7 +307,7 @@ export default function ProPassportStudioPage() {
 
   const handleMouseUp = () => setIsDragging(false);
 
-  const generateSheet = async (format: 'png' | 'pdf') => {
+  const generateSheet = async (format: 'png' | 'pdf' | 'preview') => {
     if (!sourceImage || !mainCanvasRef.current) return;
     setGenerating(true);
     setProgress(10);
@@ -390,7 +403,9 @@ export default function ProPassportStudioPage() {
 
       const sheetDataUrl = sheetCanvas.toDataURL('image/png');
 
-      if (format === 'png') {
+      if (format === 'preview') {
+        setPreviewUrl(sheetDataUrl);
+      } else if (format === 'png') {
         const link = document.createElement('a');
         link.href = sheetDataUrl;
         link.download = 'passport_photos.png';
@@ -569,6 +584,31 @@ export default function ProPassportStudioPage() {
                 <Button size="lg" variant="secondary" className="w-full" onClick={() => generateSheet('pdf')} disabled={generating}>
                   <FileText className="mr-2 h-5 w-5" /> Generate PDF for Print
                 </Button>
+                <Dialog onOpenChange={(open) => !open && setPreviewUrl(null)}>
+                  <DialogTrigger asChild>
+                    <Button size="lg" variant="outline" className="w-full" onClick={() => generateSheet('preview')} disabled={generating}>
+                      <Eye className="mr-2 h-5 w-5" /> Preview Sheet
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-4xl">
+                    <DialogHeader>
+                      <DialogTitle>Sheet Preview</DialogTitle>
+                    </DialogHeader>
+                    {previewUrl ? (
+                      <div className="p-4 bg-muted rounded-md">
+                        { /* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={previewUrl} alt="Passport photo sheet preview" className="w-full h-auto object-contain rounded-md border" />
+                      </div>
+                    ) : (
+                      <p>Generating preview...</p>
+                    )}
+                    <DialogClose asChild>
+                      <Button type="button" variant="secondary">
+                        Close
+                      </Button>
+                    </DialogClose>
+                  </DialogContent>
+                </Dialog>
               </div>
             </TabsContent>
           </Tabs>
